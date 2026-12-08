@@ -1,0 +1,13 @@
+.dart_tool/
+.flutter-plugins-dependencies
+build/
+.idea/
+*.iml
+.metadata
+*.apk
+*.ipa
+*.log
+.env
+.env.*
+.dev.vars
+.dev.vars.*

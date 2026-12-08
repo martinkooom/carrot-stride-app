@@ -1,0 +1,56 @@
+CREATE TABLE Player (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  gates INTEGER NOT NULL DEFAULT 0 CHECK (gates >= 0),
+  lifetime INTEGER NOT NULL DEFAULT 0,
+  active TEXT NOT NULL REFERENCES Uma(id),
+  bench1 TEXT REFERENCES Uma(id),
+  bench2 TEXT REFERENCES Uma(id),
+  health_connected INTEGER NOT NULL DEFAULT 0,
+  created_day TEXT NOT NULL
+);
+CREATE TABLE Uma (
+  id TEXT PRIMARY KEY,
+  level INTEGER NOT NULL DEFAULT 1,
+  xp_quarters INTEGER NOT NULL DEFAULT 0,
+  points INTEGER NOT NULL DEFAULT 0 CHECK (points >= 0),
+  bond_steps INTEGER NOT NULL DEFAULT 0,
+  carrot_quarters INTEGER NOT NULL DEFAULT 0,
+  bonus_remainder INTEGER NOT NULL DEFAULT 0,
+  spd INTEGER NOT NULL,
+  sta INTEGER NOT NULL,
+  pwr INTEGER NOT NULL,
+  guts INTEGER NOT NULL,
+  wit INTEGER NOT NULL
+);
+CREATE TABLE StepLog (
+  day TEXT PRIMARY KEY,
+  steps INTEGER NOT NULL DEFAULT 0,
+  levels INTEGER NOT NULL DEFAULT 0,
+  last_sample_ms INTEGER
+);
+CREATE TABLE GachaHistory (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  pulled_at TEXT NOT NULL,
+  banner TEXT NOT NULL,
+  uma_id TEXT NOT NULL REFERENCES Uma(id),
+  rarity TEXT NOT NULL,
+  result TEXT NOT NULL
+);
+
+CREATE TABLE RaceLog (
+  day TEXT NOT NULL,
+  slot INTEGER NOT NULL CHECK (slot BETWEEN 1 AND 3),
+  tier TEXT NOT NULL,
+  uma_id TEXT NOT NULL REFERENCES Uma(id),
+  places TEXT NOT NULL,
+  PRIMARY KEY (day, slot)
+);
+
+CREATE TABLE GardenPlot (
+  crop TEXT PRIMARY KEY,
+  ready_ms INTEGER,
+  stock INTEGER NOT NULL DEFAULT 0 CHECK (stock >= 0)
+);
+CREATE TABLE OnlineAppleUse (
+  reservation TEXT PRIMARY KEY
+);

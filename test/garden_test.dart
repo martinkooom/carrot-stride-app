@@ -1,0 +1,100 @@
+import 'dart:math';
+
+import 'package:carrot_stride/garden.dart';
+import 'package:carrot_stride/races.dart';
+import 'package:carrot_stride/rules.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  test('bond has five tiers and permanent XP caps at 15 percent', () {
+    expect([0, ...bondTargets].map(bondLevel), [0, 1, 2, 3, 4, 5]);
+    final result = walkingBonus(
+      steps: 1000,
+      active: true,
+      bondSteps: bondTargets.last,
+      carrotQuarters: 0,
+      remainder: 0,
+    );
+    expect(result.xpQuarters, 4600);
+    expect(result.bondSteps, bondTargets.last);
+  });
+
+  test('a carrot gives 50 percent on exactly the next 1000 base XP', () {
+    final result = walkingBonus(
+      steps: 1250,
+      active: true,
+      bondSteps: bondTargets.last,
+      carrotQuarters: 4000,
+      remainder: 0,
+    );
+    expect(result.xpQuarters, 7750);
+    expect(result.carrotQuarters, 0);
+  });
+
+  test('crossing a bond milestone gives identical XP across sync batches', () {
+    final combined = walkingBonus(
+      steps: 4000,
+      active: true,
+      bondSteps: 5800,
+      carrotQuarters: 3250,
+      remainder: 0,
+    );
+    final first = walkingBonus(
+      steps: 333,
+      active: true,
+      bondSteps: 5800,
+      carrotQuarters: 3250,
+      remainder: 0,
+    );
+    final next = walkingBonus(
+      steps: 3667,
+      active: true,
+      bondSteps: first.bondSteps,
+      carrotQuarters: first.carrotQuarters,
+      remainder: first.remainder,
+    );
+    expect(first.xpQuarters + next.xpQuarters, combined.xpQuarters);
+    expect(next.remainder, combined.remainder);
+    expect(next.bondSteps, 9800);
+  });
+
+  test('bench gains one quarter XP and keeps its earned bond bonus', () {
+    final result = walkingBonus(
+      steps: 1000,
+      active: false,
+      bondSteps: bondTargets.first,
+      carrotQuarters: 0,
+      remainder: 0,
+    );
+    expect(result.xpQuarters, 1020);
+    expect(result.bondSteps, bondTargets.first);
+  });
+
+  test(
+    'daily food improves race performance without permanently raising stats',
+    () {
+      final uma = catalog.first;
+      final baseline = runRace(RaceTier.preOp, uma, uma.base, Random(42));
+      final apple = runRace(
+        RaceTier.preOp,
+        uma,
+        uma.base,
+        Random(42),
+        foodPercent: Crop.apple.racePercent,
+      );
+      final mint = runRace(
+        RaceTier.preOp,
+        uma,
+        uma.base,
+        Random(42),
+        foodPercent: Crop.mint.racePercent,
+      );
+      double resultTime(RaceResult result) =>
+          result.heats.single.finish.singleWhere((lane) => lane.player).time;
+      expect(resultTime(mint), lessThan(resultTime(apple)));
+      expect(resultTime(apple), lessThan(resultTime(baseline)));
+      expect(uma.base, [72, 58, 52, 48, 61]);
+      expect(mint.rewards, baseline.rewards);
+    },
+  );
+}

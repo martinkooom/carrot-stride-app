@@ -1,0 +1,3 @@
+Built-in ImageGen
+
+Original premium mobile walking RPG visual, landscape 3:2 hero background. A single chestnut thoroughbred racehorse with a modest white blaze runs on an open field on the RIGHT third, along an elegant curved track, backlit by a warm apricot dawn. No rider, no people, no existing game assets or characters, no text, no marks, no interface. Sophisticated, hand-painted animation background with subtle grain and strong silhouette. Palette: very dark blue-green and pine, desaturated sage, glints of copper and warm apricot. Keep the left half dark, low detail and clear for white live Flutter text over it; visual focus on right, make the horse recognizable when reduced to a 370×200 banner.

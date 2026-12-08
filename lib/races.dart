@@ -1,0 +1,147 @@
+import 'dart:math';
+
+import 'rules.dart';
+
+const dailyRaceLimit = 3;
+
+enum RaceTier {
+  preOp(
+    'Pre-OP',
+    'Easy',
+    280,
+    [1, 0, 0, 0, 0],
+    [
+      RaceCourse('Opening Sprint', 1200, 52, [5, 1, 2, 1, 1]),
+    ],
+  ),
+  g3(
+    'G3',
+    'Medium',
+    440,
+    [0, 2, 0, 0, 0],
+    [
+      RaceCourse('Meadow Stakes', 1600, 86, [3, 2, 3, 1, 1]),
+    ],
+  ),
+  g2(
+    'G2',
+    'Hard',
+    660,
+    [0, 0, 3, 0, 0],
+    [
+      RaceCourse('Ridgeline Cup', 2000, 130, [2, 3, 3, 1, 1]),
+    ],
+  ),
+  g1(
+    'G1',
+    'Very hard',
+    1000,
+    [0, 0, 0, 5, 0],
+    [
+      RaceCourse('Summit Grand Prix', 2400, 198, [2, 3, 1, 3, 1]),
+    ],
+  ),
+  tripleCrown(
+    'Custom · Triple Crown',
+    'Very, very hard',
+    1500,
+    [3, 3, 2, 2, 2],
+    [
+      RaceCourse('Spring Crown', 1600, 280, [4, 1, 2, 1, 2]),
+      RaceCourse('Derby Crown', 2400, 300, [2, 3, 2, 1, 2]),
+      RaceCourse('Autumn Crown', 3000, 320, [1, 4, 1, 2, 2]),
+    ],
+  );
+
+  const RaceTier(
+    this.label,
+    this.difficulty,
+    this.recommendedPower,
+    this.reward,
+    this.courses,
+  );
+  final String label, difficulty;
+  final int recommendedPower;
+  final List<int> reward;
+  final List<RaceCourse> courses;
+}
+
+class RaceCourse {
+  const RaceCourse(this.name, this.meters, this.rivalRating, this.weights);
+  final String name;
+  final int meters, rivalRating;
+  final List<int> weights;
+}
+
+typedef RaceLane = ({String name, double time, bool player});
+typedef RaceHeat = ({RaceCourse course, List<RaceLane> finish, int place});
+typedef RaceResult = ({
+  RaceTier tier,
+  Uma uma,
+  List<RaceHeat> heats,
+  Map<String, int> rewards,
+});
+
+String raceRewardLabel(Map<String, int> rewards) => rewards.entries
+    .map((entry) => '+${entry.value} ${entry.key.toUpperCase()}')
+    .join(' · ');
+
+Map<String, int> advertisedReward(RaceTier tier) => {
+  for (var i = 0; i < statKeys.length; i++)
+    if (tier.reward[i] > 0) statKeys[i]: tier.reward[i],
+};
+
+RaceResult runRace(
+  RaceTier tier,
+  Uma uma,
+  List<int> stats,
+  Random random, {
+  int foodPercent = 0,
+}) {
+  final heats = <RaceHeat>[];
+  for (final course in tier.courses) {
+    final weighted = [
+      for (var i = 0; i < statKeys.length; i++) stats[i] * course.weights[i],
+    ];
+    final ability =
+        (power(weighted) / power(course.weights)) * (1 + foodPercent / 100);
+    double time(double rating) {
+      final pace = 10 + sqrt(max(1, rating)) * 0.62;
+      return course.meters / pace;
+    }
+
+    final lanes = <RaceLane>[
+      (
+        name: uma.name,
+        time: time(ability * (0.90 + random.nextDouble() * 0.20)),
+        player: true,
+      ),
+      for (final (name, factor) in const [
+        ('Juniper', 0.93),
+        ('Aster', 1.0),
+        ('Bramble', 1.05),
+      ])
+        (
+          name: name,
+          time: time(
+            course.rivalRating * factor * (0.92 + random.nextDouble() * 0.16),
+          ),
+          player: false,
+        ),
+    ]..sort((a, b) => a.time.compareTo(b.time));
+    heats.add((
+      course: course,
+      finish: lanes,
+      place: lanes.indexWhere((lane) => lane.player) + 1,
+    ));
+  }
+
+  final rewards = <String, int>{};
+  if (heats.every((heat) => heat.place == 1)) {
+    for (var i = 0; i < statKeys.length; i++) {
+      final amount = min(tier.reward[i], max(0, uma.statCap - stats[i]));
+      if (amount > 0) rewards[statKeys[i]] = amount;
+    }
+  }
+  return (tier: tier, uma: uma, heats: heats, rewards: rewards);
+}

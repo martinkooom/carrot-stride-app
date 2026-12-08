@@ -1,0 +1,104 @@
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:carrot_stride/garden.dart';
+import 'package:carrot_stride/garden_screen.dart';
+import 'package:carrot_stride/race_screen.dart';
+import 'package:carrot_stride/races.dart';
+import 'package:carrot_stride/stride_ui.dart';
+
+Widget phone(Widget content) => MaterialApp(
+  theme: strideTheme(),
+  home: MediaQuery(
+    data: const MediaQueryData(textScaler: TextScaler.linear(1.25)),
+    child: Scaffold(
+      body: ListView(padding: const EdgeInsets.all(16), children: [content]),
+    ),
+  ),
+);
+
+void main() {
+  testWidgets('dashboard banner fits a long name on a narrow phone', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 780));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      phone(
+        const StrideBanner(
+          title: 'Matikanetannhauser',
+          caption: 'Active Uma',
+          illustrated: true,
+          footer: Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              StridePill('Level 105'),
+              StridePill('Bond 5 / 5', icon: Icons.favorite_border),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Matikanetannhauser'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('garden status and harvest fit large text on a narrow phone', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 780));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    Crop? harvested;
+    await tester.pumpWidget(
+      phone(
+        GardenPanel(
+          plots: {
+            Crop.carrot: {'ready_ms': 1, 'stock': 2},
+          },
+          umaName: 'Haru Urara',
+          carrotQuarters: 0,
+          busy: false,
+          onPlant: (_) {},
+          onFeed: () {},
+          onHarvest: (crop) => harvested = crop,
+        ),
+      ),
+    );
+    expect(find.text('1 ready to harvest'), findsOneWidget);
+    await tester.tap(find.text('Harvest'));
+    expect(harvested, Crop.carrot);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('race entries still work with large text on a narrow phone', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 780));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    RaceTier? selected;
+    await tester.pumpWidget(
+      phone(
+        RaceMenu(
+          umaName: 'Matikanetannhauser',
+          power: 800,
+          attempts: const [],
+          busy: false,
+          food: Crop.mint,
+          apples: 1,
+          mint: 1,
+          onFood: (_) {},
+          onEnter: (tier) => selected = tier,
+        ),
+      ),
+    );
+    final button = find.text('Enter race').first;
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    expect(selected, RaceTier.preOp);
+    expect(tester.takeException(), isNull);
+  });
+}

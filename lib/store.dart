@@ -1,0 +1,389 @@
+import 'dart:math';
+import 'package:flutter/services.dart';
+import 'package:path/path.dart' as path;
+import 'package:sqflite/sqflite.dart';
+import 'garden.dart';
+import 'races.dart';
+import 'rules.dart';
+
+typedef GameRow = Map<String, Object?>;
+
+class GameStore {
+  GameStore(this.db, this.rng);
+  final Database db;
+  final Random rng;
+
+  static Future<GameStore> open(bool debug) async {
+    final schema = await rootBundle.loadString('assets/schema.sql');
+    final db = await openDatabase(
+      path.join(
+        await getDatabasesPath(),
+        debug ? 'stride-debug.db' : 'stride.db',
+      ),
+      version: 4,
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) await _migrateGateSave(db);
+        if (oldVersion < 3) {
+          final raceSchema = schema
+              .split(';')
+              .map((s) => s.trim())
+              .singleWhere((s) => s.startsWith('CREATE TABLE RaceLog'));
+          await db.execute(raceSchema);
+        }
+        if (oldVersion < 4) {
+          for (final column in [
+            'bond_steps',
+            'carrot_quarters',
+            'bonus_remainder',
+          ]) {
+            await db.execute(
+              'ALTER TABLE Uma ADD COLUMN $column INTEGER NOT NULL DEFAULT 0',
+            );
+          }
+          for (final table in ['GardenPlot', 'OnlineAppleUse']) {
+            await db.execute(
+              schema
+                  .split(';')
+                  .map((s) => s.trim())
+                  .singleWhere((s) => s.startsWith('CREATE TABLE $table ')),
+            );
+          }
+        }
+      },
+      onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
+      onCreate: (db, version) async {
+        for (final statement in schema.split(';').map((s) => s.trim())) {
+          if (statement.isNotEmpty) await db.execute(statement);
+        }
+        await db.insert('Uma', catalog.first.initialRow());
+        await db.insert('Player', {
+          'id': 1,
+          'active': catalog.first.id,
+          'created_day': dayKey(DateTime.now()),
+        });
+      },
+    );
+    return GameStore(db, Random.secure());
+  }
+
+  Future<void> close() => db.close();
+  Future<GameRow> player(DatabaseExecutor sql) async =>
+      (await sql.query('Player')).single;
+  Future<GameRow> log(DatabaseExecutor sql, String day) async {
+    final rows = await sql.query('StepLog', where: 'day = ?', whereArgs: [day]);
+    return rows.isEmpty ? {'steps': 0, 'levels': 0} : rows.single;
+  }
+
+  Future<int> streak(DatabaseExecutor sql, DateTime day) async {
+    final current = await log(sql, dayKey(day));
+    var offset = (current['steps'] as int) >= 10000 ? 0 : -1;
+    var count = 0;
+    while (((await log(sql, dayKey(calendarDay(day, offset))))['steps']
+            as int) >=
+        10000) {
+      count++;
+      offset--;
+    }
+    return count;
+  }
+
+  Future<({List<LevelEvent> events, bool rejected})> credit(
+    DateTime day,
+    int total,
+    DateTime sample, {
+    bool debug = false,
+  }) => db.transaction((tx) async {
+    final key = dayKey(day);
+    final old = await log(tx, key);
+    final steps = old['steps'] as int;
+    final delta = total - steps;
+    if (delta <= 0) return (events: <LevelEvent>[], rejected: false);
+    final nowMs = sample.millisecondsSinceEpoch;
+    final last =
+        old['last_sample_ms'] as int? ??
+        calendarDay(day).millisecondsSinceEpoch;
+    final minutes = max(0, (nowMs - last) ~/ 60000);
+    final dayMinutes = max(0, sample.difference(calendarDay(day)).inMinutes);
+    // Allow delayed device syncs while rejecting implausible day totals and bursts.
+    if (!debug &&
+        (total > 1000 + dayMinutes * 240 || delta > 12000 + minutes * 240)) {
+      return (events: <LevelEvent>[], rejected: true);
+    }
+
+    final playerRow = await player(tx);
+    final before = playerRow['lifetime'] as int;
+    final gates =
+        (playerRow['gates'] as int) + gatesEarned(before, before + delta);
+    final eligible = min<int>(total, 30000) - min<int>(steps, 30000);
+    final events = <LevelEvent>[];
+    var levels = 0;
+    if (eligible > 0) {
+      for (final slot in ['active', 'bench1', 'bench2']) {
+        final id = playerRow[slot] as String?;
+        if (id == null) continue;
+        final owned = (await tx.query(
+          'Uma',
+          where: 'id = ?',
+          whereArgs: [id],
+        )).single;
+        final bonus = walkingBonus(
+          steps: eligible,
+          active: slot == 'active',
+          bondSteps: owned['bond_steps'] as int,
+          carrotQuarters: owned['carrot_quarters'] as int,
+          remainder: owned['bonus_remainder'] as int,
+        );
+        final result = gainXp(umaById(id), owned, bonus.xpQuarters);
+        await tx.update(
+          'Uma',
+          {
+            ...result.row,
+            'bond_steps': bonus.bondSteps,
+            'carrot_quarters': bonus.carrotQuarters,
+            'bonus_remainder': bonus.remainder,
+          },
+          where: 'id = ?',
+          whereArgs: [id],
+        );
+        events.addAll(result.events);
+        levels += (result.row['level'] as int) - (owned['level'] as int);
+      }
+    }
+
+    await tx.insert('StepLog', {
+      ...old,
+      'day': key,
+      'steps': total,
+      'last_sample_ms': nowMs,
+      'levels': (old['levels'] as int) + levels,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    await tx.update('Player', {'lifetime': before + delta, 'gates': gates});
+    return (events: events, rejected: false);
+  });
+
+  Future<void> assign(String slot, String? id) => db.transaction((tx) async {
+    final row = await player(tx);
+    final team = {
+      for (final key in ['active', 'bench1', 'bench2'])
+        key: row[key] as String?,
+    };
+    final prior = team[slot];
+    for (final key in team.keys.toList()) {
+      if (key != slot && id != null && team[key] == id) team[key] = prior;
+    }
+    team[slot] = id;
+    if (team['active'] == null) throw StateError('Choose an active Uma first.');
+    await tx.update('Player', team);
+  });
+
+  Future<void> upgradeStat(String id, String stat) =>
+      db.transaction((tx) async {
+        if (!statKeys.contains(stat)) throw ArgumentError.value(stat);
+        final rows = await tx.query('Uma', where: 'id = ?', whereArgs: [id]);
+        if (rows.isEmpty) return;
+        final row = rows.single;
+        final points = row['points'] as int;
+        final value = row[stat] as int;
+        if (points == 0 || value >= umaById(id).statCap) return;
+        await tx.update(
+          'Uma',
+          {'points': points - 1, stat: value + 1},
+          where: 'id = ?',
+          whereArgs: [id],
+        );
+      });
+
+  Future<Uma> openGate(DateTime now) => db.transaction((tx) async {
+    final row = await player(tx);
+    final gates = row['gates'] as int;
+    if (gates < 1) throw StateError('Walk 25,000 steps to earn a gate.');
+    final owned = (await tx.query(
+      'Uma',
+      columns: ['id'],
+    )).map((row) => row['id']).toSet();
+    final locked = catalog.where((uma) => !owned.contains(uma.id)).toList();
+    if (locked.isEmpty) throw StateError('Your stable is complete.');
+    final uma = chooseUnlock(locked, rng);
+    await tx.insert('Uma', uma.initialRow());
+    await tx.update('Player', {'gates': gates - 1});
+    await tx.insert('GachaHistory', {
+      'pulled_at': now.toUtc().toIso8601String(),
+      'banner': 'gate',
+      'uma_id': uma.id,
+      'rarity': uma.rarity.name,
+      'result': 'Unlocked',
+    });
+    return uma;
+  });
+
+  Future<List<GameRow>> racesOn(DatabaseExecutor sql, DateTime day) =>
+      sql.query(
+        'RaceLog',
+        where: 'day = ?',
+        whereArgs: [dayKey(day)],
+        orderBy: 'slot DESC',
+      );
+
+  Future<RaceResult> enterRace(RaceTier tier, DateTime now, {Crop? food}) =>
+      db.transaction((tx) async {
+        final attempts = await racesOn(tx, now);
+        if (attempts.length >= dailyRaceLimit) {
+          throw StateError('All three races have been used today.');
+        }
+        final row = await player(tx);
+        final id = row['active'] as String;
+        final uma = umaById(id);
+        final owned = (await tx.query(
+          'Uma',
+          where: 'id = ?',
+          whereArgs: [id],
+        )).single;
+        if (food != null) {
+          if (food == Crop.carrot) throw ArgumentError.value(food);
+          await _spendCrop(tx, food);
+        }
+        final result = runRace(
+          tier,
+          uma,
+          [for (final stat in statKeys) owned[stat] as int],
+          rng,
+          foodPercent: food?.racePercent ?? 0,
+        );
+        if (result.rewards.isNotEmpty) {
+          await tx.update(
+            'Uma',
+            {
+              for (final reward in result.rewards.entries)
+                reward.key: (owned[reward.key] as int) + reward.value,
+            },
+            where: 'id = ?',
+            whereArgs: [id],
+          );
+        }
+        await tx.insert('RaceLog', {
+          'day': dayKey(now),
+          'slot': attempts.length + 1,
+          'tier': tier.name,
+          'uma_id': id,
+          'places': result.heats.map((heat) => heat.place).join(','),
+        });
+        return result;
+      });
+
+  Future<Map<Crop, GameRow>> garden() async => {
+    for (final row in await db.query('GardenPlot'))
+      Crop.values.byName(row['crop'] as String): row,
+  };
+
+  Future<void> plant(Crop crop, DateTime now) => db.transaction((tx) async {
+    await tx.rawInsert('INSERT OR IGNORE INTO GardenPlot (crop) VALUES (?)', [
+      crop.name,
+    ]);
+    await tx.rawUpdate(
+      'UPDATE GardenPlot SET ready_ms = ? WHERE crop = ? AND ready_ms IS NULL',
+      [now.add(crop.growTime).millisecondsSinceEpoch, crop.name],
+    );
+  });
+
+  Future<void> harvest(Crop crop, DateTime now) => db.rawUpdate(
+    'UPDATE GardenPlot SET stock = stock + 1, ready_ms = NULL WHERE crop = ? AND ready_ms <= ?',
+    [crop.name, now.millisecondsSinceEpoch],
+  );
+
+  Future<void> feedCarrot(String id) => db.transaction((tx) async {
+    final updated = await tx.update(
+      'Uma',
+      {'carrot_quarters': carrotBaseXp * 4},
+      where: 'id = ? AND carrot_quarters = 0',
+      whereArgs: [id],
+    );
+    if (updated != 1) throw StateError('This Uma already has a carrot boost.');
+    await _spendCrop(tx, Crop.carrot);
+  });
+
+  Future<void> reserveOnlineApple(String reservation) =>
+      db.transaction((tx) async {
+        final existing = await tx.query(
+          'OnlineAppleUse',
+          where: 'reservation = ?',
+          whereArgs: [reservation],
+        );
+        if (existing.isNotEmpty) return;
+        await _spendCrop(tx, Crop.apple);
+        await tx.insert('OnlineAppleUse', {'reservation': reservation});
+      });
+
+  Future<void> refundOnlineApple(String reservation) =>
+      db.transaction((tx) async {
+        if (await tx.delete(
+              'OnlineAppleUse',
+              where: 'reservation = ?',
+              whereArgs: [reservation],
+            ) ==
+            1) {
+          await tx.rawUpdate(
+            'UPDATE GardenPlot SET stock = stock + 1 WHERE crop = ?',
+            [Crop.apple.name],
+          );
+        }
+      });
+
+  static Future<void> _spendCrop(DatabaseExecutor tx, Crop crop) async {
+    final changed = await tx.rawUpdate(
+      'UPDATE GardenPlot SET stock = stock - 1 WHERE crop = ? AND stock > 0',
+      [crop.name],
+    );
+    if (changed != 1)
+      throw StateError(
+        'Harvest ${crop.label.toLowerCase()} before using this boost.',
+      );
+  }
+
+  static Future<void> _migrateGateSave(Database db) async {
+    await db.execute(
+      'ALTER TABLE Player ADD COLUMN gates INTEGER NOT NULL DEFAULT 0',
+    );
+    await db.execute(
+      'ALTER TABLE Uma ADD COLUMN points INTEGER NOT NULL DEFAULT 0',
+    );
+    await db.rawUpdate('UPDATE Player SET gates = lifetime / ?', [
+      gateInterval,
+    ]);
+    await db.rawUpdate('UPDATE Uma SET points = (level - 1) * ?', [
+      pointsPerLevel,
+    ]);
+    await db.execute('PRAGMA defer_foreign_keys = ON');
+    const oldIds = [
+      'dawn',
+      'clover',
+      'pepper',
+      'linen',
+      'fern',
+      'cinder',
+      'cobalt',
+      'saffron',
+      'silver',
+      'aurora',
+      'opal',
+      'velvet',
+    ];
+    for (var i = 0; i < oldIds.length; i++) {
+      final old = oldIds[i], id = catalog[i].id;
+      await db.update('Uma', {'id': id}, where: 'id = ?', whereArgs: [old]);
+      for (final slot in ['active', 'bench1', 'bench2']) {
+        await db.update(
+          'Player',
+          {slot: id},
+          where: '$slot = ?',
+          whereArgs: [old],
+        );
+      }
+      await db.update(
+        'GachaHistory',
+        {'uma_id': id},
+        where: 'uma_id = ?',
+        whereArgs: [old],
+      );
+    }
+  }
+}

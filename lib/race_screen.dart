@@ -1,0 +1,277 @@
+// Keep compatibility with Flutter releases before Material moved packages.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+
+import 'garden.dart';
+import 'races.dart';
+import 'stride_ui.dart';
+
+class RaceMenu extends StatelessWidget {
+  const RaceMenu({
+    super.key,
+    required this.umaName,
+    required this.power,
+    required this.attempts,
+    required this.busy,
+    required this.food,
+    required this.apples,
+    required this.mint,
+    required this.onFood,
+    required this.onEnter,
+  });
+
+  final String umaName;
+  final int power;
+  final List<({RaceTier tier, String umaName, String places})> attempts;
+  final bool busy;
+  final Crop? food;
+  final int apples, mint;
+  final ValueChanged<Crop?> onFood;
+  final ValueChanged<RaceTier> onEnter;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final remaining = dailyRaceLimit - attempts.length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        StrideBanner(
+          title: '$remaining of $dailyRaceLimit entries left',
+          caption: 'Daily races',
+          icon: Icons.flag_outlined,
+          accent: strideAmber,
+          footer: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  StridePill(umaName),
+                  StridePill('${strideNumber(power)} power', icon: Icons.bolt),
+                ],
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Entries reset at local midnight.',
+                style: TextStyle(color: strideMuted),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        DropdownButtonFormField<Crop>(
+          key: ValueKey(food),
+          initialValue: food,
+          isExpanded: true,
+          hint: const Text('No food'),
+          decoration: const InputDecoration(labelText: 'Boost for next entry'),
+          items: [
+            const DropdownMenuItem<Crop>(value: null, child: Text('No food')),
+            if (apples > 0)
+              DropdownMenuItem(
+                value: Crop.apple,
+                child: Text('Apple · +10% stats ($apples)'),
+              ),
+            if (mint > 0)
+              DropdownMenuItem(
+                value: Crop.mint,
+                child: Text('Mint Candy · +30% stats ($mint)'),
+              ),
+          ],
+          onChanged: busy || remaining <= 0 ? null : onFood,
+        ),
+        const SizedBox(height: 14),
+        for (final tier in RaceTier.values)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          tier.label,
+                          style: theme.textTheme.titleMedium,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          tier.difficulty,
+                          textAlign: TextAlign.end,
+                          style: TextStyle(
+                            color: _tierColor(tier),
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    tier.courses.length == 1
+                        ? '${tier.courses.single.meters} m · ${tier.recommendedPower} suggested power'
+                        : '3 heats · Win all 3 · ${tier.recommendedPower} suggested power',
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Win reward · ${raceRewardLabel(advertisedReward(tier))}',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: FilledButton.tonal(
+                      onPressed: busy || remaining <= 0
+                          ? null
+                          : () => onEnter(tier),
+                      child: Text(
+                        tier == RaceTier.tripleCrown
+                            ? 'Enter series'
+                            : 'Enter race',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        if (attempts.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Text('Today’s results', style: theme.textTheme.titleLarge),
+          for (final attempt in attempts)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.flag_outlined),
+              title: Text(attempt.tier.label),
+              subtitle: Text('${attempt.umaName} · Finished ${attempt.places}'),
+            ),
+        ],
+      ],
+    );
+  }
+}
+
+Color _tierColor(RaceTier tier) => switch (tier) {
+  RaceTier.preOp => strideMint,
+  RaceTier.g3 => const Color(0xff9ed5ff),
+  RaceTier.g2 => const Color(0xffd5bef5),
+  RaceTier.g1 => strideAmber,
+  RaceTier.tripleCrown => const Color(0xffffa6a8),
+};
+
+class RaceReplay extends StatefulWidget {
+  const RaceReplay({super.key, required this.result});
+  final RaceResult result;
+
+  @override
+  State<RaceReplay> createState() => _RaceReplayState();
+}
+
+class _RaceReplayState extends State<RaceReplay> {
+  int _heat = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final result = widget.result;
+    final heat = result.heats[_heat];
+    final last = _heat == result.heats.length - 1;
+    final slowest = heat.finish.last.time;
+    final lanes = [...heat.finish]
+      ..sort(
+        (a, b) => a.player
+            ? (b.player ? 0 : -1)
+            : (b.player ? 1 : a.name.compareTo(b.name)),
+      );
+    final won = result.heats.every((heat) => heat.place == 1);
+
+    return Scaffold(
+      appBar: AppBar(title: Text(result.tier.label)),
+      body: TweenAnimationBuilder<double>(
+        key: ValueKey(_heat),
+        tween: Tween(begin: 0, end: 1),
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 2200),
+        builder: (context, progress, _) {
+          final finished = progress >= 1;
+          return ListView(
+            padding: const EdgeInsets.all(20),
+            children: [
+              if (result.heats.length > 1)
+                Text('Heat ${_heat + 1} of ${result.heats.length}'),
+              Text(heat.course.name, style: theme.textTheme.headlineMedium),
+              Text('${heat.course.meters} m'),
+              const SizedBox(height: 20),
+              for (final lane in lanes)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              lane.name,
+                              style: TextStyle(
+                                fontWeight: lane.player
+                                    ? FontWeight.bold
+                                    : FontWeight.normal,
+                              ),
+                            ),
+                          ),
+                          if (finished)
+                            Text('${lane.time.toStringAsFixed(2)} s'),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      LinearProgressIndicator(
+                        minHeight: 8,
+                        borderRadius: BorderRadius.circular(5),
+                        value: (progress * slowest / lane.time)
+                            .clamp(0, 1)
+                            .toDouble(),
+                        color: lane.player
+                            ? theme.colorScheme.primary
+                            : theme.colorScheme.outline,
+                        semanticsLabel: '${lane.name} race progress',
+                      ),
+                    ],
+                  ),
+                ),
+              if (finished) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Place ${heat.place} of ${heat.finish.length}',
+                  style: theme.textTheme.headlineSmall,
+                ),
+                if (last)
+                  Text(
+                    result.rewards.isNotEmpty
+                        ? 'Earned ${raceRewardLabel(result.rewards)}'
+                        : won
+                        ? 'Winning stats are already at their caps.'
+                        : 'Win the event to earn its stat reward.',
+                  ),
+                const SizedBox(height: 18),
+                FilledButton(
+                  onPressed: last
+                      ? () => Navigator.pop(context)
+                      : () => setState(() => _heat++),
+                  child: Text(last ? 'Done' : 'Next heat'),
+                ),
+              ],
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
