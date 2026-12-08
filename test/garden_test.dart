@@ -6,6 +6,13 @@ import 'package:carrot_stride/rules.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('walking finds count only new 5000-step crossings', () {
+    expect(walkingFinds(4900, 4999, 0, Random(3)), isEmpty);
+    final found = walkingFinds(4900, 15000, 0, Random(3));
+    expect(found.values.fold(0, (total, count) => total + count), 3);
+    expect(found.keys.every(lightSnackIngredients.contains), isTrue);
+  });
+
   test(
     'light snack uses every other garden item and lasts longer for Oguri',
     () {

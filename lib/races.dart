@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'rules.dart';
+import 'skills.dart';
 
 const dailyRaceLimit = 3;
 
@@ -74,7 +75,12 @@ class RaceCourse {
 }
 
 typedef RaceLane = ({String name, double time, bool player});
-typedef RaceHeat = ({RaceCourse course, List<RaceLane> finish, int place});
+typedef RaceHeat = ({
+  RaceCourse course,
+  List<RaceLane> finish,
+  int place,
+  UmaSkill? skill,
+});
 typedef RaceResult = ({
   RaceTier tier,
   Uma uma,
@@ -97,14 +103,23 @@ RaceResult runRace(
   List<int> stats,
   Random random, {
   int foodPercent = 0,
+  int bond = 0,
 }) {
   final heats = <RaceHeat>[];
+  final skill = bond >= skillBondLevel ? umaSkills[uma.id] : null;
   for (final course in tier.courses) {
+    final appliedSkill = skill != null && skill.appliesTo(course.meters)
+        ? skill
+        : null;
     final weighted = [
       for (var i = 0; i < statKeys.length; i++) stats[i] * course.weights[i],
     ];
+    final skillBonus = appliedSkill == null
+        ? 0
+        : weighted[appliedSkill.stat] * appliedSkill.percent / 100;
     final ability =
-        (power(weighted) / power(course.weights)) * (1 + foodPercent / 100);
+        ((power(weighted) + skillBonus) / power(course.weights)) *
+        (1 + foodPercent / 100);
     double time(double rating) {
       final pace = 10 + sqrt(max(1, rating)) * 0.62;
       return course.meters / pace;
@@ -133,6 +148,7 @@ RaceResult runRace(
       course: course,
       finish: lanes,
       place: lanes.indexWhere((lane) => lane.player) + 1,
+      skill: appliedSkill,
     ));
   }
 

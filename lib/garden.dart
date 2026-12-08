@@ -82,6 +82,25 @@ const lightSnackIngredients = [
 
 const bondTargets = [6000, 18000, 40000, 75000, 120000];
 const gardenSlotCount = 4;
+const walkingFindInterval = 5000;
+
+Map<Crop, int> walkingFinds(int before, int after, int bias, Random random) {
+  const favorites = [
+    Crop.carrotDrink,
+    Crop.apple,
+    Crop.carrot,
+    Crop.strawberries,
+    Crop.blueberries,
+  ];
+  final pool = [...lightSnackIngredients, favorites[bias], favorites[bias]];
+  final found = <Crop, int>{};
+  final count = after ~/ walkingFindInterval - before ~/ walkingFindInterval;
+  for (var i = 0; i < count; i++) {
+    final crop = pool[random.nextInt(pool.length)];
+    found.update(crop, (quantity) => quantity + 1, ifAbsent: () => 1);
+  }
+  return found;
+}
 
 typedef GardenPlant = ({Crop crop, int readyMs, int? slot});
 const bondXpPercent = [0, 2, 5, 8, 11, 15];

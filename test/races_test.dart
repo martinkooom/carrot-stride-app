@@ -2,9 +2,34 @@ import 'dart:math';
 
 import 'package:carrot_stride/races.dart';
 import 'package:carrot_stride/rules.dart';
+import 'package:carrot_stride/skills.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test(
+    'every Uma has a named skill and Bond 1 unlocks matching race skills',
+    () {
+      final names = [for (final uma in catalog) umaSkills[uma.id]!.name];
+      expect(names.toSet().length, catalog.length);
+      final turbo = umaById('twin-turbo');
+      final locked = runRace(RaceTier.preOp, turbo, turbo.base, Random(42));
+      final sprint = runRace(
+        RaceTier.preOp,
+        turbo,
+        turbo.base,
+        Random(42),
+        bond: 1,
+      );
+      final mile = runRace(RaceTier.g3, turbo, turbo.base, Random(42), bond: 1);
+      expect(locked.heats.single.skill, isNull);
+      expect(sprint.heats.single.skill?.name, 'Twin Kick');
+      expect(mile.heats.single.skill, isNull);
+      double playerTime(RaceResult result) =>
+          result.heats.single.finish.singleWhere((lane) => lane.player).time;
+      expect(playerTime(sprint), lessThan(playerTime(locked)));
+    },
+  );
+
   test('Haru Urara can win Pre-OP and earns its direct stat reward', () {
     final uma = catalog.first;
     final result = runRace(RaceTier.preOp, uma, uma.base, Random(42));

@@ -11,19 +11,52 @@ void main() {
     'points': 0,
   };
 
-  test('Haru Urara starts at level 1 and earns eight points per 1000 XP', () {
+  test('Haru Urara starts with Mile and gains eight stats per 1000 XP', () {
     expect(starter.name, 'Haru Urara');
     final first = gainXp(starter, initial(), 4000);
-    expect(first.row, {'level': 2, 'xp_quarters': 0, 'points': 8});
-    expect(first.events.single.points, 8);
+    expect(first.row['level'], 2);
+    expect(first.row['xp_quarters'], 0);
+    expect(power(first.events.single.gains.values), 8);
     expect(gainXp(starter, first.row, 4000).row['level'], 3);
   });
 
   test('bench XP preserves quarters and levels can exceed 100', () {
     final prior = {...initial(), 'level': 100, 'xp_quarters': 3999};
     final result = gainXp(starter, prior, 2);
-    expect(result.row, {'level': 101, 'xp_quarters': 1, 'points': 8});
+    expect(result.row['level'], 101);
+    expect(result.row['xp_quarters'], 1);
+    expect(power(result.events.single.gains.values), 8);
   });
+
+  test('focus changes wait for the in-progress level and carry excess XP', () {
+    final old = {...initial(), 'xp_quarters': 3600, 'training_next': 'sprint'};
+    final result = gainXp(starter, old, (100 + 600 + 25) * 4);
+    expect(result.row['training_focus'], 'sprint');
+    expect(result.row['training_next'], isNull);
+    expect(result.row['level'], 3);
+    expect(result.row['xp_quarters'], 100);
+    expect(power(result.events.single.gains.values), 13);
+  });
+
+  test(
+    'distance focuses match their growth weights and redirect capped stats',
+    () {
+      for (final focus in TrainingFocus.values) {
+        final result = applyTraining(starter, initial(), focus, 100);
+        expect([
+          for (var i = 0; i < statKeys.length; i++)
+            result[statKeys[i]]! - starter.base[i],
+        ], focus.weights);
+      }
+      final capped = {...initial(), 'spd': starter.statCap};
+      final result = gainXp(starter, {
+        ...capped,
+        'training_focus': 'sprint',
+      }, 2400);
+      expect(result.row['spd'], starter.statCap);
+      expect(power(result.events.single.gains.values), 5);
+    },
+  );
 
   test('gates only pay on 25,000-step crossings', () {
     expect(gatesEarned(0, 24999), 0);

@@ -43,6 +43,7 @@ class GardenPanel extends StatefulWidget {
     required this.plants,
     required this.umaName,
     required this.carrotQuarters,
+    this.stepsToFind = walkingFindInterval,
     required this.busy,
     required this.onPlant,
     required this.onHarvest,
@@ -52,6 +53,7 @@ class GardenPanel extends StatefulWidget {
   final List<GardenPlant> plants;
   final String umaName;
   final int carrotQuarters;
+  final int stepsToFind;
   final bool busy;
   final void Function(int, Crop) onPlant;
   final ValueChanged<GardenPlant> onHarvest;
@@ -208,7 +210,10 @@ class _GardenPanelState extends State<GardenPanel> {
           for (final plant in previous) _plantCard(plant, now),
         ],
         const SizedBox(height: 16),
-        Text('Harvested items', style: Theme.of(context).textTheme.titleLarge),
+        Text('Garden inventory', style: Theme.of(context).textTheme.titleLarge),
+        Text(
+          '${strideNumber(widget.stepsToFind)} steps until the next walking find',
+        ),
         if (widget.carrotQuarters > 0)
           Text(
             '${widget.umaName} · ${strideNumber((widget.carrotQuarters / 4).ceil())} boosted base XP left',

@@ -248,6 +248,8 @@ class _RaceReplayState extends State<RaceReplay> {
                   'Place ${heat.place} of ${heat.finish.length}',
                   style: theme.textTheme.headlineSmall,
                 ),
+                if (heat.skill case final skill?)
+                  Text('${skill.name} activated · ${skill.description}'),
                 if (last)
                   Text(
                     result.rewards.isNotEmpty

@@ -120,9 +120,7 @@ const catalog = [
 ];
 
 Uma umaById(String id) => catalog.firstWhere((uma) => uma.id == id);
-const xpNeeded = 1000;
 const gateInterval = 25000;
-const pointsPerLevel = 8;
 int power(Iterable<int> stats) => stats.fold(0, (a, b) => a + b);
 String rank(int rating) =>
     'GFEDCBAS'[[
@@ -135,25 +133,111 @@ String rank(int rating) =>
       1100,
     ].where((cutoff) => rating >= cutoff).length];
 
-typedef LevelEvent = ({String name, int level, int points});
+enum TrainingFocus {
+  sprint('Sprint', 600, 5, [38, 8, 26, 14, 14]),
+  mile('Mile', 1000, 8, [30, 18, 24, 13, 15]),
+  medium('Medium', 1400, 11, [22, 27, 21, 15, 15]),
+  long('Long', 2000, 16, [15, 38, 15, 17, 15]);
 
-({Map<String, Object> row, List<LevelEvent> events}) gainXp(
+  const TrainingFocus(this.label, this.xp, this.points, this.weights);
+
+  final String label;
+  final int xp, points;
+  final List<int> weights;
+
+  static TrainingFocus fromRow(Map<String, Object?> row) =>
+      TrainingFocus.values.byName(row['training_focus'] as String? ?? 'mile');
+}
+
+final _trainingSchedules = {
+  for (final focus in TrainingFocus.values)
+    focus: _trainingSchedule(focus.weights),
+};
+
+List<int> _trainingSchedule(List<int> weights) {
+  final total = power(weights);
+  final credits = List.filled(weights.length, 0);
+  return List.generate(total, (_) {
+    var best = 0;
+    for (var i = 0; i < weights.length; i++) {
+      credits[i] += weights[i];
+      if (credits[i] > credits[best]) best = i;
+    }
+    credits[best] -= total;
+    return best;
+  });
+}
+
+Map<String, int> applyTraining(
+  Uma uma,
+  Map<String, Object?> owned,
+  TrainingFocus focus,
+  int points,
+) {
+  final schedule = _trainingSchedules[focus]!;
+  var cursor = owned['training_cursor'] as int? ?? 0;
+  final stats = [
+    for (var i = 0; i < statKeys.length; i++)
+      owned[statKeys[i]] as int? ?? uma.base[i],
+  ];
+  final capacity = stats.fold(
+    0,
+    (total, stat) => total + max(0, uma.statCap - stat),
+  );
+  for (var left = min(points, capacity); left > 0; left--) {
+    while (stats[schedule[cursor]] >= uma.statCap) {
+      cursor = (cursor + 1) % schedule.length;
+    }
+    stats[schedule[cursor]]++;
+    cursor = (cursor + 1) % schedule.length;
+  }
+  return {
+    for (var i = 0; i < statKeys.length; i++) statKeys[i]: stats[i],
+    'training_cursor': cursor,
+  };
+}
+
+typedef LevelEvent = ({String name, int level, Map<String, int> gains});
+
+({Map<String, Object?> row, List<LevelEvent> events}) gainXp(
   Uma uma,
   Map<String, Object?> owned,
   int xpQuarters,
 ) {
   final oldLevel = owned['level'] as int;
-  final xp = (owned['xp_quarters'] as int) + xpQuarters;
-  final gained = xp ~/ (xpNeeded * 4);
-  final level = oldLevel + gained;
-  final points = gained * pointsPerLevel;
+  var xp = (owned['xp_quarters'] as int) + xpQuarters;
+  var level = oldLevel;
+  var focus = TrainingFocus.fromRow(owned);
+  var queued = owned['training_next'] as String?;
+  var trained = applyTraining(uma, owned, focus, 0);
+  if (queued != null && xp >= focus.xp * 4) {
+    xp -= focus.xp * 4;
+    level++;
+    trained = applyTraining(uma, trained, focus, focus.points);
+    focus = TrainingFocus.values.byName(queued);
+    queued = null;
+    trained['training_cursor'] = 0;
+  }
+  final gained = xp ~/ (focus.xp * 4);
+  level += gained;
+  trained = applyTraining(uma, trained, focus, gained * focus.points);
+  final gains = {
+    for (var i = 0; i < statKeys.length; i++)
+      if (trained[statKeys[i]]! > (owned[statKeys[i]] as int? ?? uma.base[i]))
+        statKeys[i]:
+            trained[statKeys[i]]! - (owned[statKeys[i]] as int? ?? uma.base[i]),
+  };
   return (
     row: {
+      ...trained,
       'level': level,
-      'xp_quarters': xp % (xpNeeded * 4),
-      'points': (owned['points'] as int) + points,
+      'xp_quarters': xp % (focus.xp * 4),
+      'training_focus': focus.name,
+      'training_next': queued,
     },
-    events: [if (gained > 0) (name: uma.name, level: level, points: points)],
+    events: [
+      if (level > oldLevel) (name: uma.name, level: level, gains: gains),
+    ],
   );
 }
 

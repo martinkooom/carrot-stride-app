@@ -22,7 +22,7 @@ class GameStore {
         await getDatabasesPath(),
         debug ? 'stride-debug.db' : 'stride.db',
       ),
-      version: 7,
+      version: 8,
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) await _migrateGateSave(db);
         if (oldVersion < 3) {
@@ -104,6 +104,32 @@ class GameStore {
                 .singleWhere((s) => s.startsWith('CREATE TABLE MissionClaim ')),
           );
         }
+        if (oldVersion < 8) {
+          await db.execute(
+            "ALTER TABLE Uma ADD COLUMN training_focus TEXT NOT NULL DEFAULT 'mile'",
+          );
+          await db.execute('ALTER TABLE Uma ADD COLUMN training_next TEXT');
+          await db.execute(
+            'ALTER TABLE Uma ADD COLUMN training_cursor INTEGER NOT NULL DEFAULT 0',
+          );
+          for (final row in await db.query('Uma', where: 'points > 0')) {
+            final id = row['id'] as String;
+            await db.update(
+              'Uma',
+              {
+                ...applyTraining(
+                  umaById(id),
+                  row,
+                  TrainingFocus.mile,
+                  row['points'] as int,
+                ),
+                'points': 0,
+              },
+              where: 'id = ?',
+              whereArgs: [id],
+            );
+          }
+        }
       },
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: (db, version) async {
@@ -157,7 +183,8 @@ class GameStore {
     return count;
   }
 
-  Future<({List<LevelEvent> events, bool rejected})> credit(
+  Future<({List<LevelEvent> events, bool rejected, Map<Crop, int> finds})>
+  credit(
     DateTime day,
     int total,
     DateTime sample, {
@@ -167,7 +194,8 @@ class GameStore {
     final old = await log(tx, key);
     final steps = old['steps'] as int;
     final delta = total - steps;
-    if (delta <= 0) return (events: <LevelEvent>[], rejected: false);
+    if (delta <= 0)
+      return (events: <LevelEvent>[], rejected: false, finds: <Crop, int>{});
     final nowMs = sample.millisecondsSinceEpoch;
     final last =
         old['last_sample_ms'] as int? ??
@@ -177,7 +205,7 @@ class GameStore {
     // Allow delayed device syncs while rejecting implausible day totals and bursts.
     if (!debug &&
         (total > 1000 + dayMinutes * 240 || delta > 12000 + minutes * 240)) {
-      return (events: <LevelEvent>[], rejected: true);
+      return (events: <LevelEvent>[], rejected: true, finds: <Crop, int>{});
     }
 
     final playerRow = await player(tx);
@@ -232,7 +260,12 @@ class GameStore {
       'levels': (old['levels'] as int) + levels,
     }, conflictAlgorithm: ConflictAlgorithm.replace);
     await tx.update('Player', {'lifetime': before + delta, 'gates': gates});
-    return (events: events, rejected: false);
+    final activeUma = umaById(playerRow['active'] as String);
+    final finds = walkingFinds(before, before + delta, activeUma.bias, rng);
+    for (final entry in finds.entries) {
+      await _addGardenStock(tx, entry.key, entry.value);
+    }
+    return (events: events, rejected: false, finds: finds);
   });
 
   Future<void> assign(String slot, String? id) => db.transaction((tx) async {
@@ -250,18 +283,23 @@ class GameStore {
     await tx.update('Player', team);
   });
 
-  Future<void> upgradeStat(String id, String stat) =>
+  Future<void> setTrainingFocus(String id, TrainingFocus focus) =>
       db.transaction((tx) async {
-        if (!statKeys.contains(stat)) throw ArgumentError.value(stat);
         final rows = await tx.query('Uma', where: 'id = ?', whereArgs: [id]);
         if (rows.isEmpty) return;
         final row = rows.single;
-        final points = row['points'] as int;
-        final value = row[stat] as int;
-        if (points == 0 || value >= umaById(id).statCap) return;
+        final current = TrainingFocus.fromRow(row);
         await tx.update(
           'Uma',
-          {'points': points - 1, stat: value + 1},
+          focus == current
+              ? {'training_next': null}
+              : row['xp_quarters'] == 0
+              ? {
+                  'training_focus': focus.name,
+                  'training_next': null,
+                  'training_cursor': 0,
+                }
+              : {'training_next': focus.name},
           where: 'id = ?',
           whereArgs: [id],
         );
@@ -334,6 +372,7 @@ class GameStore {
           [for (final stat in statKeys) owned[stat] as int],
           rng,
           foodPercent: food?.racePercent ?? 0,
+          bond: bondLevel(owned['bond_steps'] as int),
         );
         if (result.rewards.isNotEmpty) {
           await tx.update(
@@ -385,21 +424,42 @@ class GameStore {
         }
         await tx.insert('MissionClaim', {'day': day, 'mission': mission.name});
         if (mission.ingredient case final Crop crop) {
-          await tx.insert('GardenPlot', {
-            'crop': crop.name,
-          }, conflictAlgorithm: ConflictAlgorithm.ignore);
-          await tx.rawUpdate(
-            'UPDATE GardenPlot SET stock = stock + 1 WHERE crop = ?',
-            [crop.name],
-          );
-        } else {
-          final row = await player(tx);
-          await tx.rawUpdate(
-            'UPDATE Uma SET points = points + ? WHERE id = ?',
-            [mission.points, row['active']],
+          await _addGardenStock(tx, crop, 1);
+        }
+        if (mission.points > 0) {
+          final id = (await player(tx))['active'] as String;
+          final owned = (await tx.query(
+            'Uma',
+            where: 'id = ?',
+            whereArgs: [id],
+          )).single;
+          await tx.update(
+            'Uma',
+            applyTraining(
+              umaById(id),
+              owned,
+              TrainingFocus.fromRow(owned),
+              mission.points,
+            ),
+            where: 'id = ?',
+            whereArgs: [id],
           );
         }
       });
+
+  static Future<void> _addGardenStock(
+    DatabaseExecutor tx,
+    Crop crop,
+    int count,
+  ) async {
+    await tx.insert('GardenPlot', {
+      'crop': crop.name,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
+    await tx.rawUpdate(
+      'UPDATE GardenPlot SET stock = stock + ? WHERE crop = ?',
+      [count, crop.name],
+    );
+  }
 
   Future<({Map<Crop, int> stock, List<GardenPlant> plants})> garden() =>
       db.transaction((tx) async {

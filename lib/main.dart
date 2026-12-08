@@ -13,6 +13,7 @@ import 'race_screen.dart';
 import 'races.dart';
 import 'rules.dart';
 import 'steps.dart';
+import 'skills.dart';
 import 'step_calendar.dart';
 import 'stride_ui.dart';
 import 'store.dart';
@@ -155,6 +156,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
     final store = _store!;
     final now = DateTime.now();
     final events = <LevelEvent>[];
+    final finds = <Crop, int>{};
     var rejected = false;
     Object? failure;
     try {
@@ -167,16 +169,34 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
         final sample = offset == 0 ? now : calendarDay(day, 1);
         final result = await store.credit(day, total, sample);
         events.addAll(result.events);
+        for (final entry in result.finds.entries) {
+          finds.update(
+            entry.key,
+            (quantity) => quantity + entry.value,
+            ifAbsent: () => entry.value,
+          );
+        }
         rejected = rejected || result.rejected;
       }
     } catch (error) {
       failure = error;
     }
     await _showLevels(events);
+    _showWalkingFinds(finds);
     if (failure != null) throw failure;
     if (rejected)
       _error =
           'Skipped an unusually large step increase. Check your health data and sync again later.';
+  }
+
+  void _showWalkingFinds(Map<Crop, int> finds) {
+    if (!mounted || finds.isEmpty) return;
+    final items = finds.entries
+        .map((entry) => '${entry.value} × ${entry.key.label}')
+        .join(', ');
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('Walking finds · $items')));
   }
 
   Future<void> _showLevels(List<LevelEvent> events) async {
@@ -190,8 +210,9 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
             (
               color: Colors.teal,
               title: '${event.name} · Lv. ${event.level}',
-              subtitle:
-                  '+${event.points} upgrade points · Spend them in Collection',
+              subtitle: event.gains.isEmpty
+                  ? 'All training stats are at their caps'
+                  : raceRewardLabel(event.gains),
             ),
         ],
       ),
@@ -208,10 +229,37 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
   });
 
   Color _rarityColor(Rarity rarity) => switch (rarity) {
-    Rarity.r => const Color(0xffe6a483),
-    Rarity.sr => const Color(0xffa7c7df),
-    Rarity.ssr => strideAmber,
+    Rarity.r => const Color(0xffc1cbd2),
+    Rarity.sr => strideAmber,
+    Rarity.ssr => const Color(0xffb59aff),
   };
+
+  Widget _rarityBadge(Rarity rarity) => rarity == Rarity.ssr
+      ? DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [
+                Color(0xffff8fa5),
+                Color(0xffffdc71),
+                Color(0xff9aef9e),
+                Color(0xff7cdefe),
+                Color(0xffb59aff),
+              ],
+            ),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            child: Text(
+              'SSR',
+              style: TextStyle(
+                color: Colors.black,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+        )
+      : StridePill(rarity.name.toUpperCase(), color: _rarityColor(rarity));
 
   void _details(Uma uma) {
     Navigator.of(context).push(
@@ -219,7 +267,6 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
         builder: (context) => StatefulBuilder(
           builder: (context, update) {
             final current = _owned[uma.id];
-            final points = current?['points'] as int? ?? 0;
             final stats = [
               for (var i = 0; i < statKeys.length; i++)
                 current?[statKeys[i]] as int? ?? uma.base[i],
@@ -233,20 +280,68 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
                     Center(child: _UmaArt(art, width: 140, height: 210)),
                     const SizedBox(height: 16),
                   ],
-                  Text(
-                    uma.rarity.name.toUpperCase(),
-                    style: TextStyle(
-                      color: _rarityColor(uma.rarity),
-                      fontSize: 24,
-                    ),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: _rarityBadge(uma.rarity),
                   ),
                   Text(
                     current == null
                         ? 'Unowned · Base stats'
-                        : 'Level ${current['level']} · $points upgrade points',
+                        : 'Level ${current['level']}',
                   ),
                   Text('Power ${power(stats)} · Rank ${rank(power(stats))}'),
+                  if (umaSkills[uma.id] case final skill?) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      skill.name,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    Text(skill.description),
+                    Text(
+                      bondLevel(current?['bond_steps'] as int? ?? 0) >=
+                              skillBondLevel
+                          ? 'Unlocked · Daily races'
+                          : 'Unlock at Bond $skillBondLevel',
+                    ),
+                  ],
                   if (current != null) ...[
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<TrainingFocus>(
+                      isExpanded: true,
+                      key: ValueKey((
+                        current['training_focus'],
+                        current['training_next'],
+                      )),
+                      initialValue: TrainingFocus.values.byName(
+                        current['training_next'] as String? ??
+                            TrainingFocus.fromRow(current).name,
+                      ),
+                      decoration: const InputDecoration(
+                        labelText: 'Training focus',
+                      ),
+                      items: [
+                        for (final focus in TrainingFocus.values)
+                          DropdownMenuItem(
+                            value: focus,
+                            child: Text(
+                              '${focus.label} · ${strideNumber(focus.xp)} XP',
+                            ),
+                          ),
+                      ],
+                      onChanged: (focus) async {
+                        if (focus == null) return;
+                        await _run(() async {
+                          if (!_debug && _player['health_connected'] == 1)
+                            await _sync();
+                          await _store!.setTrainingFocus(uma.id, focus);
+                        });
+                        if (context.mounted) update(() {});
+                      },
+                    ),
+                    Text(
+                      '${TrainingFocus.fromRow(current).label} · +${TrainingFocus.fromRow(current).points} stats per level'
+                      '${current['training_next'] == null ? '' : ' · Focus switches after this level'}',
+                    ),
                     const SizedBox(height: 12),
                     BondGauge(steps: current['bond_steps'] as int),
                     const SizedBox(height: 12),
@@ -274,24 +369,6 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
                       '${statKeys[i].toUpperCase()}  ${stats[i]} / ${uma.statCap}',
                     ),
                     LinearProgressIndicator(value: stats[i] / uma.statCap),
-                    if (current != null)
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: TextButton(
-                          onPressed: points == 0 || stats[i] >= uma.statCap
-                              ? null
-                              : () async {
-                                  await _run(
-                                    () => _store!.upgradeStat(
-                                      uma.id,
-                                      statKeys[i],
-                                    ),
-                                  );
-                                  if (context.mounted) update(() {});
-                                },
-                          child: Text('+1 ${statKeys[i].toUpperCase()}'),
-                        ),
-                      ),
                   ],
                 ],
               ),
@@ -308,6 +385,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
     final owned = _owned[uma.id]!;
     final level = owned['level'] as int;
     final xp = (owned['xp_quarters'] as int) ~/ 4;
+    final focus = TrainingFocus.fromRow(owned);
     final steps = _day['steps'] as int;
     final entries = dailyRaceLimit - _raceAttempts.length;
     return Column(
@@ -337,16 +415,18 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
               SizedBox(
                 width: 170,
                 child: LinearProgressIndicator(
-                  value: (xp / xpNeeded).clamp(0, 1).toDouble(),
+                  value: (xp / focus.xp).clamp(0, 1).toDouble(),
                   backgroundColor: Colors.black54,
                 ),
               ),
               const SizedBox(height: 6),
-              Text('${strideNumber(xp)} / ${strideNumber(xpNeeded)} XP'),
+              Text(
+                '${focus.label} · ${strideNumber(xp)} / ${strideNumber(focus.xp)} XP',
+              ),
               const SizedBox(height: 8),
               FilledButton.tonal(
                 onPressed: () => _details(uma),
-                child: const Text('Stats & upgrades'),
+                child: const Text('Stats & training'),
               ),
             ],
           ),
@@ -394,6 +474,19 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
                   '${strideNumber(_player['lifetime'] as int)} lifetime steps',
                   style: const TextStyle(color: strideMuted),
                 ),
+                if (steps >= 10000 &&
+                    !_claimedMissions.contains(DailyMission.walk10000.name))
+                  TextButton(
+                    onPressed: _busy
+                        ? null
+                        : () => _run(
+                            () => _store!.claimMission(
+                              DailyMission.walk10000,
+                              DateTime.now(),
+                            ),
+                          ),
+                    child: const Text('Claim 10,000-step reward'),
+                  ),
                 if (steps >= 30000)
                   const Text(
                     'Daily XP limit reached. Steps still count toward gates.',
@@ -461,6 +554,9 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
       stock: _gardenStock,
       plants: _gardenPlants,
       umaName: umaById(id).name,
+      stepsToFind:
+          walkingFindInterval -
+          (_player['lifetime'] as int) % walkingFindInterval,
       carrotQuarters: _owned[id]!['carrot_quarters'] as int,
       busy: _busy,
       onPlant: (slot, crop) =>
@@ -556,6 +652,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
         Padding(
           padding: const EdgeInsets.only(bottom: 16),
           child: DropdownButtonFormField<String>(
+            isExpanded: true,
             key: ValueKey('$slot-${_player[slot]}'),
             initialValue: _player[slot] as String? ?? '',
             decoration: InputDecoration(
@@ -570,7 +667,21 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
                 const DropdownMenuItem(value: '', child: Text('Empty')),
               for (final id in _owned.keys)
                 if (slot == 'active' || id != _player['active'])
-                  DropdownMenuItem(value: id, child: Text(umaById(id).name)),
+                  DropdownMenuItem(
+                    value: id,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            umaById(id).name,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        _rarityBadge(umaById(id).rarity),
+                      ],
+                    ),
+                  ),
             ],
             onChanged: _busy
                 ? null
@@ -670,10 +781,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
                   ? 'Level ${_owned[uma.id]!['level']}'
                   : 'Locked',
             ),
-            trailing: StridePill(
-              uma.rarity.name.toUpperCase(),
-              color: _rarityColor(uma.rarity),
-            ),
+            trailing: _rarityBadge(uma.rarity),
             onTap: () => _details(uma),
           ),
         ),
@@ -784,6 +892,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
                         debug: true,
                       );
                       await _showLevels(result.events);
+                      _showWalkingFinds(result.finds);
                     }),
             ),
           ),
