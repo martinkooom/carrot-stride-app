@@ -11,7 +11,10 @@ const onlineStyles = {
   'closer': 'Late closer',
 };
 const _alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const _configuredServer = String.fromEnvironment('CARROT_SERVER');
+const _configuredServer = String.fromEnvironment(
+  'CARROT_SERVER',
+  defaultValue: 'https://carrot-stride.carrot-stride-races-257b32.workers.dev',
+);
 
 String makeInviteCode() {
   final rng = Random.secure();

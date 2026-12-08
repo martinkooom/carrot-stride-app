@@ -1,6 +1,6 @@
 # Carrot Stride
 
-Carrot Stride is a Flutter walking RPG. Train Umas with real steps, recruit one through each 25,000-step gate, grow food in your garden, and enter offline daily races or online invite races.
+Carrot Stride is a Flutter walking RPG. Train Umas with real steps, browse daily totals in the monthly step calendar, grow food in your garden, and enter offline or online invite races.
 
 [Download the signed Android APK](https://carrot-stride.carrot-stride-races-257b32.workers.dev/).
 
@@ -19,7 +19,7 @@ For updates to an existing installation, sign with the same Android key. The rep
 
 ## Build iPhone
 
-With Flutter and Xcode on a Mac, run flutter pub get, open ios/Runner.xcworkspace, and configure the Runner signing team. The project includes the HealthKit entitlement and targets iOS 15 or later. A signed build and an iPhone test are still required.
+With Flutter and Xcode on a Mac, run flutter pub get, open ios/Runner.xcworkspace, and configure the Runner signing team. The project includes the HealthKit entitlement and targets iOS 15 or later. In Xcode, select your Apple signing team and a unique bundle identifier if needed. Build a signed archive with flutter build ipa and test HealthKit on a physical iPhone. Android and iPhone players use the same live server and can exchange invite codes once both have an installed build. An iPhone release has yet to be signed and tested.
 
 ## Run the cloud server
 

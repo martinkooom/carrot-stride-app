@@ -67,6 +67,21 @@ class GameStore {
   }
 
   Future<void> close() => db.close();
+  Future<Map<int, int>> stepsInMonth(DateTime month) async {
+    final start = DateTime(month.year, month.month);
+    final next = DateTime(month.year, month.month + 1);
+    final rows = await db.query(
+      'StepLog',
+      columns: ['day', 'steps'],
+      where: 'day >= ? AND day < ?',
+      whereArgs: [dayKey(start), dayKey(next)],
+    );
+    return {
+      for (final row in rows)
+        DateTime.parse(row['day'] as String).day: row['steps'] as int,
+    };
+  }
+
   Future<GameRow> player(DatabaseExecutor sql) async =>
       (await sql.query('Player')).single;
   Future<GameRow> log(DatabaseExecutor sql, String day) async {
@@ -201,7 +216,9 @@ class GameStore {
       'Uma',
       columns: ['id'],
     )).map((row) => row['id']).toSet();
-    final locked = catalog.where((uma) => !owned.contains(uma.id)).toList();
+    final locked = catalog
+        .where((uma) => !uma.retired && !owned.contains(uma.id))
+        .toList();
     if (locked.isEmpty) throw StateError('Your stable is complete.');
     final uma = chooseUnlock(locked, rng);
     await tx.insert('Uma', uma.initialRow());

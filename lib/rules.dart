@@ -5,11 +5,19 @@ const statKeys = ['spd', 'sta', 'pwr', 'guts', 'wit'];
 enum Rarity { r, sr, ssr }
 
 class Uma {
-  const Uma(this.id, this.name, this.rarity, this.base, this.bias);
+  const Uma(
+    this.id,
+    this.name,
+    this.rarity,
+    this.base,
+    this.bias, {
+    this.retired = false,
+  });
   final String id, name;
   final Rarity rarity;
   final List<int> base;
   final int bias;
+  final bool retired;
 
   int get statCap => 600 + 200 * rarity.index;
 
@@ -43,7 +51,14 @@ const catalog = [
     125,
     101,
   ], 2),
-  Uma('deep-impact', 'Deep Impact', Rarity.ssr, [114, 139, 107, 151, 110], 3),
+  Uma(
+    'deep-impact',
+    'Deep Impact',
+    Rarity.ssr,
+    [114, 139, 107, 151, 110],
+    3,
+    retired: true,
+  ),
   Uma('manhattan-cafe', 'Manhattan Cafe', Rarity.ssr, [
     106,
     157,

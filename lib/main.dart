@@ -10,6 +10,7 @@ import 'race_screen.dart';
 import 'races.dart';
 import 'rules.dart';
 import 'steps.dart';
+import 'step_calendar.dart';
 import 'stride_ui.dart';
 import 'store.dart';
 
@@ -393,6 +394,23 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
         ),
         Card(
           child: ListTile(
+            leading: const StrideIcon(Icons.calendar_month_outlined),
+            title: const Text('Step calendar'),
+            subtitle: const Text('Daily totals by month'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => StepCalendar(
+                  today: DateTime.now(),
+                  started: DateTime.parse(_player['created_day'] as String),
+                  readMonth: _store!.stepsInMonth,
+                ),
+              ),
+            ),
+          ),
+        ),
+        Card(
+          child: ListTile(
             leading: const StrideIcon(Icons.flag_outlined, color: strideAmber),
             title: const Text('Daily races'),
             subtitle: Text('$entries of $dailyRaceLimit entries left'),
@@ -544,7 +562,9 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
     final gates = _player['gates'] as int;
     final lifetime = _player['lifetime'] as int;
     final remaining = gateInterval - lifetime % gateInterval;
-    final locked = catalog.length - _owned.length;
+    final locked = catalog
+        .where((uma) => !uma.retired && !_owned.containsKey(uma.id))
+        .length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -601,11 +621,13 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
       Padding(
         padding: const EdgeInsets.symmetric(vertical: 9),
         child: Text(
-          '${_owned.length} of ${catalog.length} collected',
+          '${_owned.length} of ${catalog.where((uma) => !uma.retired || _owned.containsKey(uma.id)).length} collected',
           style: const TextStyle(color: strideMuted),
         ),
       ),
-      for (final uma in catalog)
+      for (final uma in catalog.where(
+        (uma) => !uma.retired || _owned.containsKey(uma.id),
+      ))
         Card(
           child: ListTile(
             leading: StrideIcon(
