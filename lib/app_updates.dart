@@ -44,10 +44,10 @@ ApkUpdate? parseApkUpdate(Map<String, Object?> release, String installed) {
   return (version: version, download: url);
 }
 
-Future<ApkUpdate?> checkForApkUpdate() async {
-  if (!Platform.isAndroid) return null;
-  final installed = await _channel.invokeMethod<String>('version');
-  if (installed == null) return null;
+Future<String?> installedAndroidVersion() =>
+    _channel.invokeMethod<String>('version');
+
+Future<ApkUpdate?> checkForApkUpdate(String installed) async {
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
   try {
     final request = await client.getUrl(

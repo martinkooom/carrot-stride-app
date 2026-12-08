@@ -55,6 +55,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
   DateTime? _lastUpdateCheck;
   bool _checkingUpdate = false;
   String? _updateStatus;
+  String? _installedVersion;
   DateTime _now = DateTime.now();
   Timer? _timer;
   static const _labels = [
@@ -127,7 +128,10 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
       _updateStatus = null;
     });
     try {
-      _update = await checkForApkUpdate();
+      final installed = _installedVersion ??= await installedAndroidVersion();
+      if (installed == null)
+        throw StateError('Could not read the app version.');
+      _update = await checkForApkUpdate(installed);
       if (manual && _update == null) _updateStatus = 'You’re up to date.';
     } catch (_) {
       if (manual) _updateStatus = 'Could not check for updates. Try again.';
@@ -1232,10 +1236,14 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
                   : 'Download v${_update!.version}',
             ),
             subtitle: Text(
-              _updateStatus ??
-                  (_checkingUpdate
-                      ? 'Checking GitHub Releases…'
-                      : 'GitHub Releases'),
+              [
+                if (_installedVersion case final String version)
+                  'Installed version $version',
+                if (_updateStatus case final String status)
+                  status
+                else if (_checkingUpdate)
+                  'Checking GitHub Releases…',
+              ].join('\n'),
             ),
             onTap: _checkingUpdate
                 ? null
