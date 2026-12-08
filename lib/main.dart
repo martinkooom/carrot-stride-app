@@ -233,8 +233,8 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
               body: ListView(
                 padding: const EdgeInsets.all(24),
                 children: [
-                  if (uma.id == 'haru-urara') ...[
-                    const Center(child: _HaruUraraArt(width: 140, height: 210)),
+                  if (uma.artAsset case final String art) ...[
+                    Center(child: _UmaArt(art, width: 140, height: 210)),
                     const SizedBox(height: 16),
                   ],
                   Text(
@@ -320,10 +320,8 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
         StrideBanner(
           title: uma.name,
           caption: 'Active Uma',
-          illustrated: true,
-          portrait: uma.id == 'haru-urara'
-              ? const _HaruUraraArt(width: 58, height: 76)
-              : null,
+          illustrated: uma.artAsset == null,
+          showPageBackground: uma.artAsset != null,
           accent: strideAmber,
           footer: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -662,8 +660,8 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
       ))
         Card(
           child: ListTile(
-            leading: uma.id == 'haru-urara'
-                ? const _HaruUraraArt(width: 40, height: 48)
+            leading: uma.artAsset != null
+                ? _UmaArt(uma.artAsset!, width: 40, height: 48)
                 : StrideIcon(
                     _owned.containsKey(uma.id)
                         ? Icons.badge_outlined
@@ -692,15 +690,36 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
         title: Text('$_streak-day streak'),
         subtitle: const Text('Reach 10,000 steps daily to keep your streak.'),
       ),
-      for (final (label, key, threshold) in const [
-        ('Walk 3,000 steps', 'steps', 3000),
-        ('Level up Umas twice', 'levels', 2),
+      for (final (label, progress, goal) in [
+        ('Walk 3,000 steps', _day['steps'] as int, 3000),
+        ('Walk 6,000 steps', _day['steps'] as int, 6000),
+        ('Walk 10,000 steps', _day['steps'] as int, 10000),
+        ('Level up Umas twice', _day['levels'] as int, 2),
+        ('Earn 5 Uma levels', _day['levels'] as int, 5),
+        ('Enter a daily race', _raceAttempts.length, 1),
+        ('Enter 3 daily races', _raceAttempts.length, 3),
       ])
-        ListTile(
-          title: Text(label),
-          subtitle: Text('${_day[key]} / $threshold'),
-          trailing: Text(
-            (_day[key] as int) >= threshold ? 'Complete' : 'In progress',
+        Card(
+          child: ListTile(
+            title: Text(label),
+            subtitle: Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  LinearProgressIndicator(
+                    value: (progress / goal).clamp(0, 1).toDouble(),
+                    semanticsLabel: label,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    progress >= goal
+                        ? 'Complete'
+                        : '${strideNumber(progress)} / ${strideNumber(goal)}',
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
     ],
@@ -766,6 +785,9 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final ready = _player.isNotEmpty && _owned.isNotEmpty;
+    final homeArt = ready && _screen == 0
+        ? umaById(_player['active'] as String).artAsset
+        : null;
     return Scaffold(
       appBar: AppBar(
         title: Text(_screen == 0 ? 'Carrot Stride' : _labels[_screen]),
@@ -790,29 +812,53 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
         ],
       ),
       body: SafeArea(
-        child: Column(
+        child: Stack(
+          fit: StackFit.expand,
           children: [
-            if (_busy) const LinearProgressIndicator(),
-            if (_debug) const Text('DEBUG SAVE'),
-            if (_error != null)
-              Padding(padding: const EdgeInsets.all(12), child: Text(_error!)),
-            if (ready)
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                  children: [
-                    switch (_screen) {
-                      0 => _home(),
-                      1 => _races(),
-                      2 => _stable(),
-                      3 => _recruit(),
-                      4 => _garden(),
-                      5 => _missions(),
-                      _ => _settings(),
-                    },
-                  ],
+            if (homeArt != null)
+              IgnorePointer(
+                child: FractionallySizedBox(
+                  alignment: Alignment.topRight,
+                  widthFactor: .72,
+                  child: Opacity(
+                    opacity: .8,
+                    child: Image.asset(
+                      homeArt,
+                      alignment: Alignment.topRight,
+                      fit: BoxFit.contain,
+                      excludeFromSemantics: true,
+                    ),
+                  ),
                 ),
               ),
+            Column(
+              children: [
+                if (_busy) const LinearProgressIndicator(),
+                if (_debug) const Text('DEBUG SAVE'),
+                if (_error != null)
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Text(_error!),
+                  ),
+                if (ready)
+                  Expanded(
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                      children: [
+                        switch (_screen) {
+                          0 => _home(),
+                          1 => _races(),
+                          2 => _stable(),
+                          3 => _recruit(),
+                          4 => _garden(),
+                          5 => _missions(),
+                          _ => _settings(),
+                        },
+                      ],
+                    ),
+                  ),
+              ],
+            ),
           ],
         ),
       ),
@@ -834,16 +880,17 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
   }
 }
 
-class _HaruUraraArt extends StatelessWidget {
-  const _HaruUraraArt({required this.width, required this.height});
+class _UmaArt extends StatelessWidget {
+  const _UmaArt(this.asset, {required this.width, required this.height});
 
+  final String asset;
   final double width, height;
 
   @override
   Widget build(BuildContext context) => ClipRRect(
     borderRadius: BorderRadius.circular(12),
     child: Image.asset(
-      'assets/umas/haru-urara.png',
+      asset,
       width: width,
       height: height,
       fit: BoxFit.contain,

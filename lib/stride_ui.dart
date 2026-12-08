@@ -200,7 +200,7 @@ class StrideBanner extends StatelessWidget {
     required this.caption,
     this.icon,
     this.illustrated = false,
-    this.portrait,
+    this.showPageBackground = false,
     this.accent = strideMint,
     this.footer,
   });
@@ -209,7 +209,7 @@ class StrideBanner extends StatelessWidget {
   final bool illustrated;
   final Color accent;
   final Widget? footer;
-  final Widget? portrait;
+  final bool showPageBackground;
 
   @override
   Widget build(BuildContext context) {
@@ -218,7 +218,8 @@ class StrideBanner extends StatelessWidget {
       borderRadius: BorderRadius.circular(23),
       child: Stack(
         children: [
-          const Positioned.fill(child: ColoredBox(color: Color(0xff20372f))),
+          if (!showPageBackground)
+            const Positioned.fill(child: ColoredBox(color: Color(0xff20372f))),
           if (illustrated)
             Positioned.fill(
               child: Image.asset(
@@ -245,12 +246,12 @@ class StrideBanner extends StatelessWidget {
                 gradient: LinearGradient(
                   stops: const [0, .54, 1],
                   colors: [
-                    const Color(
-                      0xff10221d,
-                    ).withValues(alpha: illustrated ? .93 : .66),
-                    const Color(
-                      0xff10221d,
-                    ).withValues(alpha: illustrated ? .52 : .12),
+                    const Color(0xff10221d).withValues(
+                      alpha: illustrated || showPageBackground ? .93 : .66,
+                    ),
+                    const Color(0xff10221d).withValues(
+                      alpha: illustrated || showPageBackground ? .65 : .12,
+                    ),
                     const Color(0xff10221d).withValues(alpha: .04),
                   ],
                 ),
@@ -273,25 +274,15 @@ class StrideBanner extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 5),
-                Row(
-                  children: [
-                    Expanded(
-                      child: FractionallySizedBox(
-                        widthFactor: illustrated && portrait == null ? .82 : 1,
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          title,
-                          style: theme.textTheme.headlineMedium?.copyWith(
-                            color: strideText,
-                          ),
-                        ),
-                      ),
+                FractionallySizedBox(
+                  widthFactor: illustrated || showPageBackground ? .82 : 1,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    title,
+                    style: theme.textTheme.headlineMedium?.copyWith(
+                      color: strideText,
                     ),
-                    if (portrait != null) ...[
-                      const SizedBox(width: 8),
-                      portrait!,
-                    ],
-                  ],
+                  ),
                 ),
                 if (footer != null) ...[const SizedBox(height: 13), footer!],
               ],

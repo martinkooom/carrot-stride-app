@@ -12,12 +12,14 @@ class Uma {
     this.base,
     this.bias, {
     this.retired = false,
+    this.artAsset,
   });
   final String id, name;
   final Rarity rarity;
   final List<int> base;
   final int bias;
   final bool retired;
+  final String? artAsset;
 
   int get statCap => 600 + 200 * rarity.index;
 
@@ -28,7 +30,14 @@ class Uma {
 }
 
 const catalog = [
-  Uma('haru-urara', 'Haru Urara', Rarity.r, [72, 58, 52, 48, 61], 3),
+  Uma(
+    'haru-urara',
+    'Haru Urara',
+    Rarity.r,
+    [72, 58, 52, 48, 61],
+    3,
+    artAsset: 'assets/umas/haru-urara.png',
+  ),
   Uma('king-halo', 'King Halo', Rarity.r, [52, 74, 57, 55, 51], 1),
   Uma('sakura-bakushin-o', 'Sakura Bakushin O', Rarity.r, [
     57,
