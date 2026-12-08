@@ -200,7 +200,7 @@ class StrideBanner extends StatelessWidget {
     required this.caption,
     this.icon,
     this.illustrated = false,
-    this.showPageBackground = false,
+    this.characterArt,
     this.accent = strideMint,
     this.footer,
   });
@@ -209,7 +209,7 @@ class StrideBanner extends StatelessWidget {
   final bool illustrated;
   final Color accent;
   final Widget? footer;
-  final bool showPageBackground;
+  final String? characterArt;
 
   @override
   Widget build(BuildContext context) {
@@ -218,8 +218,23 @@ class StrideBanner extends StatelessWidget {
       borderRadius: BorderRadius.circular(23),
       child: Stack(
         children: [
-          if (!showPageBackground)
-            const Positioned.fill(child: ColoredBox(color: Color(0xff20372f))),
+          const Positioned.fill(child: ColoredBox(color: Color(0xff20372f))),
+          if (characterArt case final String asset)
+            Positioned.fill(
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: FractionallySizedBox(
+                  alignment: Alignment.centerRight,
+                  widthFactor: .48,
+                  child: Image.asset(
+                    asset,
+                    fit: BoxFit.contain,
+                    alignment: Alignment.centerRight,
+                    excludeFromSemantics: true,
+                  ),
+                ),
+              ),
+            ),
           if (illustrated)
             Positioned.fill(
               child: Image.asset(
@@ -247,11 +262,11 @@ class StrideBanner extends StatelessWidget {
                   stops: const [0, .54, 1],
                   colors: [
                     const Color(0xff10221d).withValues(
-                      alpha: illustrated || showPageBackground ? .93 : .66,
+                      alpha: illustrated || characterArt != null ? .93 : .66,
                     ),
-                    const Color(0xff10221d).withValues(
-                      alpha: illustrated || showPageBackground ? .65 : .12,
-                    ),
+                    const Color(
+                      0xff10221d,
+                    ).withValues(alpha: illustrated ? .65 : .12),
                     const Color(0xff10221d).withValues(alpha: .04),
                   ],
                 ),
@@ -275,7 +290,7 @@ class StrideBanner extends StatelessWidget {
                 ),
                 const SizedBox(height: 5),
                 FractionallySizedBox(
-                  widthFactor: illustrated || showPageBackground ? .82 : 1,
+                  widthFactor: illustrated || characterArt != null ? .82 : 1,
                   alignment: Alignment.centerLeft,
                   child: Text(
                     title,

@@ -9,7 +9,7 @@ enum RaceTier {
     'Pre-OP',
     'Easy',
     280,
-    [1, 0, 0, 0, 0],
+    [3, 0, 0, 0, 0],
     [
       RaceCourse('Opening Sprint', 1200, 52, [5, 1, 2, 1, 1]),
     ],
@@ -18,7 +18,7 @@ enum RaceTier {
     'G3',
     'Medium',
     440,
-    [0, 2, 0, 0, 0],
+    [1, 4, 0, 0, 0],
     [
       RaceCourse('Meadow Stakes', 1600, 86, [3, 2, 3, 1, 1]),
     ],
@@ -27,7 +27,7 @@ enum RaceTier {
     'G2',
     'Hard',
     660,
-    [0, 0, 3, 0, 0],
+    [0, 2, 6, 0, 0],
     [
       RaceCourse('Ridgeline Cup', 2000, 130, [2, 3, 3, 1, 1]),
     ],
@@ -36,7 +36,7 @@ enum RaceTier {
     'G1',
     'Very hard',
     1000,
-    [0, 0, 0, 5, 0],
+    [0, 0, 2, 9, 0],
     [
       RaceCourse('Summit Grand Prix', 2400, 198, [2, 3, 1, 3, 1]),
     ],
@@ -45,7 +45,7 @@ enum RaceTier {
     'Custom · Triple Crown',
     'Very, very hard',
     1500,
-    [3, 3, 2, 2, 2],
+    [6, 6, 4, 4, 4],
     [
       RaceCourse('Spring Crown', 1600, 280, [4, 1, 2, 1, 2]),
       RaceCourse('Derby Crown', 2400, 300, [2, 3, 2, 1, 2]),

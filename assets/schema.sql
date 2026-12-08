@@ -68,3 +68,9 @@ CREATE TABLE UmaTrophy (
   won_day TEXT NOT NULL,
   PRIMARY KEY (uma_id, tier)
 );
+
+CREATE TABLE MissionClaim (
+  day TEXT NOT NULL,
+  mission TEXT NOT NULL,
+  PRIMARY KEY (day, mission)
+);

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as path;
 import 'package:sqflite/sqflite.dart';
 import 'garden.dart';
+import 'missions.dart';
 import 'career.dart';
 import 'races.dart';
 import 'rules.dart';
@@ -21,7 +22,7 @@ class GameStore {
         await getDatabasesPath(),
         debug ? 'stride-debug.db' : 'stride.db',
       ),
-      version: 6,
+      version: 7,
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) await _migrateGateSave(db);
         if (oldVersion < 3) {
@@ -94,6 +95,14 @@ class GameStore {
               whereArgs: [plant['crop']],
             );
           }
+        }
+        if (oldVersion < 7) {
+          await db.execute(
+            schema
+                .split(';')
+                .map((s) => s.trim())
+                .singleWhere((s) => s.startsWith('CREATE TABLE MissionClaim ')),
+          );
         }
       },
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
@@ -354,6 +363,44 @@ class GameStore {
         return result;
       });
 
+  Future<Set<String>> claimedMissions(DatabaseExecutor sql, String day) async =>
+      {
+        for (final row in await sql.query(
+          'MissionClaim',
+          columns: ['mission'],
+          where: 'day = ?',
+          whereArgs: [day],
+        ))
+          row['mission'] as String,
+      };
+
+  Future<void> claimMission(DailyMission mission, DateTime now) =>
+      db.transaction((tx) async {
+        final day = dayKey(now);
+        final steps = await log(tx, day);
+        final races = await racesOn(tx, now);
+        if (mission.progress(steps, races.length) < mission.goal ||
+            (await claimedMissions(tx, day)).contains(mission.name)) {
+          return;
+        }
+        await tx.insert('MissionClaim', {'day': day, 'mission': mission.name});
+        if (mission.ingredient case final Crop crop) {
+          await tx.insert('GardenPlot', {
+            'crop': crop.name,
+          }, conflictAlgorithm: ConflictAlgorithm.ignore);
+          await tx.rawUpdate(
+            'UPDATE GardenPlot SET stock = stock + 1 WHERE crop = ?',
+            [crop.name],
+          );
+        } else {
+          final row = await player(tx);
+          await tx.rawUpdate(
+            'UPDATE Uma SET points = points + ? WHERE id = ?',
+            [mission.points, row['active']],
+          );
+        }
+      });
+
   Future<({Map<Crop, int> stock, List<GardenPlant> plants})> garden() =>
       db.transaction((tx) async {
         final inventory = await tx.query('GardenPlot');
@@ -483,9 +530,7 @@ class GameStore {
     await db.rawUpdate('UPDATE Player SET gates = lifetime / ?', [
       gateInterval,
     ]);
-    await db.rawUpdate('UPDATE Uma SET points = (level - 1) * ?', [
-      pointsPerLevel,
-    ]);
+    await db.rawUpdate('UPDATE Uma SET points = (level - 1) * ?', [5]);
     await db.execute('PRAGMA defer_foreign_keys = ON');
     const oldIds = [
       'dawn',

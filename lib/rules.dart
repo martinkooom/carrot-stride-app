@@ -122,7 +122,7 @@ const catalog = [
 Uma umaById(String id) => catalog.firstWhere((uma) => uma.id == id);
 const xpNeeded = 1000;
 const gateInterval = 25000;
-const pointsPerLevel = 5;
+const pointsPerLevel = 8;
 int power(Iterable<int> stats) => stats.fold(0, (a, b) => a + b);
 String rank(int rating) =>
     'GFEDCBAS'[[

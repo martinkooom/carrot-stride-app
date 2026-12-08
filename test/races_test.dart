@@ -9,7 +9,7 @@ void main() {
     final uma = catalog.first;
     final result = runRace(RaceTier.preOp, uma, uma.base, Random(42));
     expect(result.heats.single.place, 1);
-    expect(result.rewards, {'spd': 1});
+    expect(result.rewards, {'spd': 3});
   });
 
   test('the starting stats earn no reward for losing G1', () {
@@ -34,11 +34,11 @@ void main() {
       );
       expect(strong.heats.map((heat) => heat.place), [1, 1, 1]);
       expect(strong.rewards, {
-        'spd': 3,
-        'sta': 3,
-        'pwr': 2,
-        'guts': 2,
-        'wit': 2,
+        'spd': 6,
+        'sta': 6,
+        'pwr': 4,
+        'guts': 4,
+        'wit': 4,
       });
     },
   );

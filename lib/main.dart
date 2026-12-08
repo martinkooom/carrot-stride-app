@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'online_screen.dart';
 import 'garden.dart';
+import 'missions.dart';
+import 'recruit_reveal.dart';
 import 'career_screen.dart';
 import 'garden_screen.dart';
 import 'race_screen.dart';
@@ -36,6 +38,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
   GameRow _player = {}, _day = {};
   Map<String, GameRow> _owned = {};
   List<GameRow> _raceAttempts = [];
+  Set<String> _claimedMissions = {};
   Map<Crop, int> _gardenStock = {};
   List<GardenPlant> _gardenPlants = [];
   Crop? _raceFood;
@@ -111,6 +114,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
     final day = await store.log(store.db, dayKey(now));
     final streak = await store.streak(store.db, now);
     final attempts = await store.racesOn(store.db, now);
+    final claimedMissions = await store.claimedMissions(store.db, dayKey(now));
     final plots = await store.garden();
     final owned = {
       for (final row in await store.db.query('Uma')) row['id'] as String: row,
@@ -120,6 +124,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
     _day = day;
     _streak = streak;
     _raceAttempts = attempts;
+    _claimedMissions = claimedMissions;
     _gardenStock = plots.stock;
     _gardenPlants = plots.plants;
     if (_raceFood != null && _stock(_raceFood!) == 0) _raceFood = null;
@@ -198,16 +203,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
     if (!mounted) return;
     await showDialog<void>(
       context: context,
-      builder: (_) => _Reveal(
-        title: 'Recruitment gate',
-        pages: [
-          (
-            color: _rarityColor(uma.rarity),
-            title: uma.name,
-            subtitle: 'New Uma unlocked',
-          ),
-        ],
-      ),
+      builder: (_) => RecruitReveal(uma: uma),
     );
   });
 
@@ -321,7 +317,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
           title: uma.name,
           caption: 'Active Uma',
           illustrated: uma.artAsset == null,
-          showPageBackground: uma.artAsset != null,
+          characterArt: uma.artAsset,
           accent: strideAmber,
           footer: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -690,37 +686,49 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
         title: Text('$_streak-day streak'),
         subtitle: const Text('Reach 10,000 steps daily to keep your streak.'),
       ),
-      for (final (label, progress, goal) in [
-        ('Walk 3,000 steps', _day['steps'] as int, 3000),
-        ('Walk 6,000 steps', _day['steps'] as int, 6000),
-        ('Walk 10,000 steps', _day['steps'] as int, 10000),
-        ('Level up Umas twice', _day['levels'] as int, 2),
-        ('Earn 5 Uma levels', _day['levels'] as int, 5),
-        ('Enter a daily race', _raceAttempts.length, 1),
-        ('Enter 3 daily races', _raceAttempts.length, 3),
-      ])
-        Card(
-          child: ListTile(
-            title: Text(label),
-            subtitle: Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  LinearProgressIndicator(
-                    value: (progress / goal).clamp(0, 1).toDouble(),
-                    semanticsLabel: label,
+      for (final mission in DailyMission.values)
+        Builder(
+          builder: (context) {
+            final progress = mission.progress(_day, _raceAttempts.length);
+            final claimed = _claimedMissions.contains(mission.name);
+            final complete = progress >= mission.goal;
+            return Card(
+              child: ListTile(
+                title: Text(mission.label),
+                subtitle: Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      LinearProgressIndicator(
+                        value: (progress / mission.goal).clamp(0, 1).toDouble(),
+                        semanticsLabel: mission.label,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        claimed
+                            ? 'Reward claimed'
+                            : '${strideNumber(progress.clamp(0, mission.goal))} / ${strideNumber(mission.goal)}',
+                      ),
+                      Text(mission.reward),
+                      if (complete && !claimed)
+                        FilledButton.tonal(
+                          onPressed: _busy
+                              ? null
+                              : () => _run(
+                                  () => _store!.claimMission(
+                                    mission,
+                                    DateTime.now(),
+                                  ),
+                                ),
+                          child: const Text('Claim reward'),
+                        ),
+                    ],
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    progress >= goal
-                        ? 'Complete'
-                        : '${strideNumber(progress)} / ${strideNumber(goal)}',
-                  ),
-                ],
+                ),
               ),
-            ),
-          ),
+            );
+          },
         ),
     ],
   );
@@ -785,9 +793,6 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final ready = _player.isNotEmpty && _owned.isNotEmpty;
-    final homeArt = ready && _screen == 0
-        ? umaById(_player['active'] as String).artAsset
-        : null;
     return Scaffold(
       appBar: AppBar(
         title: Text(_screen == 0 ? 'Carrot Stride' : _labels[_screen]),
@@ -812,53 +817,29 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
         ],
       ),
       body: SafeArea(
-        child: Stack(
-          fit: StackFit.expand,
+        child: Column(
           children: [
-            if (homeArt != null)
-              IgnorePointer(
-                child: FractionallySizedBox(
-                  alignment: Alignment.topRight,
-                  widthFactor: .72,
-                  child: Opacity(
-                    opacity: .8,
-                    child: Image.asset(
-                      homeArt,
-                      alignment: Alignment.topRight,
-                      fit: BoxFit.contain,
-                      excludeFromSemantics: true,
-                    ),
-                  ),
+            if (_busy) const LinearProgressIndicator(),
+            if (_debug) const Text('DEBUG SAVE'),
+            if (_error != null)
+              Padding(padding: const EdgeInsets.all(12), child: Text(_error!)),
+            if (ready)
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                  children: [
+                    switch (_screen) {
+                      0 => _home(),
+                      1 => _races(),
+                      2 => _stable(),
+                      3 => _recruit(),
+                      4 => _garden(),
+                      5 => _missions(),
+                      _ => _settings(),
+                    },
+                  ],
                 ),
               ),
-            Column(
-              children: [
-                if (_busy) const LinearProgressIndicator(),
-                if (_debug) const Text('DEBUG SAVE'),
-                if (_error != null)
-                  Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Text(_error!),
-                  ),
-                if (ready)
-                  Expanded(
-                    child: ListView(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                      children: [
-                        switch (_screen) {
-                          0 => _home(),
-                          1 => _races(),
-                          2 => _stable(),
-                          3 => _recruit(),
-                          4 => _garden(),
-                          5 => _missions(),
-                          _ => _settings(),
-                        },
-                      ],
-                    ),
-                  ),
-              ],
-            ),
           ],
         ),
       ),
