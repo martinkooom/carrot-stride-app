@@ -1,6 +1,6 @@
 # Carrot Stride
 
-Carrot Stride is a Flutter walking RPG. Train Umas with real steps, browse daily totals in the monthly step calendar, grow food in your garden, and enter offline or online invite races.
+Carrot Stride is a Flutter walking RPG. Train Umas with real steps, browse daily totals in the monthly step calendar, earn permanent career trophies and stepping milestones, grow food in your garden, and enter offline or online invite races.
 
 [Download the signed Android APK](https://carrot-stride.carrot-stride-races-257b32.workers.dev/).
 

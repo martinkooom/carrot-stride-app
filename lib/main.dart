@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'online_screen.dart';
 import 'garden.dart';
+import 'career_screen.dart';
 import 'garden_screen.dart';
 import 'race_screen.dart';
 import 'races.dart';
@@ -246,6 +247,24 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
                   if (current != null) ...[
                     const SizedBox(height: 12),
                     BondGauge(steps: current['bond_steps'] as int),
+                    const SizedBox(height: 12),
+                    FilledButton.tonalIcon(
+                      icon: const Icon(Icons.emoji_events_outlined),
+                      label: const Text('Career & trophies'),
+                      onPressed: () async {
+                        final trophies = await _store!.careerTrophies(uma.id);
+                        if (!context.mounted) return;
+                        await Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => CareerScreen(
+                              name: uma.name,
+                              halfSteps: current['milestone_half_steps'] as int,
+                              trophies: trophies,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
                   ],
                   for (var i = 0; i < statKeys.length; i++) ...[
                     const SizedBox(height: 18),

@@ -14,6 +14,7 @@ CREATE TABLE Uma (
   xp_quarters INTEGER NOT NULL DEFAULT 0,
   points INTEGER NOT NULL DEFAULT 0 CHECK (points >= 0),
   bond_steps INTEGER NOT NULL DEFAULT 0,
+  milestone_half_steps INTEGER NOT NULL DEFAULT 0,
   carrot_quarters INTEGER NOT NULL DEFAULT 0,
   bonus_remainder INTEGER NOT NULL DEFAULT 0,
   spd INTEGER NOT NULL,
@@ -53,4 +54,11 @@ CREATE TABLE GardenPlot (
 );
 CREATE TABLE OnlineAppleUse (
   reservation TEXT PRIMARY KEY
+);
+
+CREATE TABLE UmaTrophy (
+  uma_id TEXT NOT NULL REFERENCES Uma(id),
+  tier TEXT NOT NULL,
+  won_day TEXT NOT NULL,
+  PRIMARY KEY (uma_id, tier)
 );

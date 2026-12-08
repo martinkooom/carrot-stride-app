@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as path;
 import 'package:sqflite/sqflite.dart';
 import 'garden.dart';
+import 'career.dart';
 import 'races.dart';
 import 'rules.dart';
 
@@ -20,7 +21,7 @@ class GameStore {
         await getDatabasesPath(),
         debug ? 'stride-debug.db' : 'stride.db',
       ),
-      version: 4,
+      version: 5,
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) await _migrateGateSave(db);
         if (oldVersion < 3) {
@@ -48,6 +49,24 @@ class GameStore {
                   .singleWhere((s) => s.startsWith('CREATE TABLE $table ')),
             );
           }
+        }
+        if (oldVersion < 5) {
+          await db.execute(
+            'ALTER TABLE Uma ADD COLUMN milestone_half_steps INTEGER NOT NULL DEFAULT 0',
+          );
+          await db.execute(
+            schema
+                .split(';')
+                .map((s) => s.trim())
+                .singleWhere((s) => s.startsWith('CREATE TABLE UmaTrophy ')),
+          );
+          await db.execute('''
+            INSERT INTO UmaTrophy (uma_id, tier, won_day)
+            SELECT uma_id, tier, MIN(day) FROM RaceLog
+            WHERE (tier IN ('g3', 'g2', 'g1') AND places = '1')
+              OR (tier = 'tripleCrown' AND places = '1,1,1')
+            GROUP BY uma_id, tier
+          ''');
         }
       },
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
@@ -132,37 +151,41 @@ class GameStore {
     final eligible = min<int>(total, 30000) - min<int>(steps, 30000);
     final events = <LevelEvent>[];
     var levels = 0;
-    if (eligible > 0) {
-      for (final slot in ['active', 'bench1', 'bench2']) {
-        final id = playerRow[slot] as String?;
-        if (id == null) continue;
-        final owned = (await tx.query(
-          'Uma',
-          where: 'id = ?',
-          whereArgs: [id],
-        )).single;
-        final bonus = walkingBonus(
-          steps: eligible,
-          active: slot == 'active',
-          bondSteps: owned['bond_steps'] as int,
-          carrotQuarters: owned['carrot_quarters'] as int,
-          remainder: owned['bonus_remainder'] as int,
-        );
-        final result = gainXp(umaById(id), owned, bonus.xpQuarters);
-        await tx.update(
-          'Uma',
-          {
-            ...result.row,
-            'bond_steps': bonus.bondSteps,
-            'carrot_quarters': bonus.carrotQuarters,
-            'bonus_remainder': bonus.remainder,
-          },
-          where: 'id = ?',
-          whereArgs: [id],
-        );
-        events.addAll(result.events);
-        levels += (result.row['level'] as int) - (owned['level'] as int);
-      }
+    for (final slot in ['active', 'bench1', 'bench2']) {
+      final id = playerRow[slot] as String?;
+      if (id == null) continue;
+      final active = slot == 'active';
+      await tx.rawUpdate(
+        'UPDATE Uma SET milestone_half_steps = milestone_half_steps + ? WHERE id = ?',
+        [milestoneHalfSteps(delta, active: active), id],
+      );
+      if (eligible == 0) continue;
+      final owned = (await tx.query(
+        'Uma',
+        where: 'id = ?',
+        whereArgs: [id],
+      )).single;
+      final bonus = walkingBonus(
+        steps: eligible,
+        active: active,
+        bondSteps: owned['bond_steps'] as int,
+        carrotQuarters: owned['carrot_quarters'] as int,
+        remainder: owned['bonus_remainder'] as int,
+      );
+      final result = gainXp(umaById(id), owned, bonus.xpQuarters);
+      await tx.update(
+        'Uma',
+        {
+          ...result.row,
+          'bond_steps': bonus.bondSteps,
+          'carrot_quarters': bonus.carrotQuarters,
+          'bonus_remainder': bonus.remainder,
+        },
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      events.addAll(result.events);
+      levels += (result.row['level'] as int) - (owned['level'] as int);
     }
 
     await tx.insert('StepLog', {
@@ -241,6 +264,16 @@ class GameStore {
         orderBy: 'slot DESC',
       );
 
+  Future<Set<RaceTier>> careerTrophies(String id) async => {
+    for (final row in await db.query(
+      'UmaTrophy',
+      columns: ['tier'],
+      where: 'uma_id = ?',
+      whereArgs: [id],
+    ))
+      RaceTier.values.byName(row['tier'] as String),
+  };
+
   Future<RaceResult> enterRace(RaceTier tier, DateTime now, {Crop? food}) =>
       db.transaction((tx) async {
         final attempts = await racesOn(tx, now);
@@ -284,6 +317,13 @@ class GameStore {
           'uma_id': id,
           'places': result.heats.map((heat) => heat.place).join(','),
         });
+        if (earnsCareerTrophy(tier, result.heats.map((heat) => heat.place))) {
+          await tx.insert('UmaTrophy', {
+            'uma_id': id,
+            'tier': tier.name,
+            'won_day': dayKey(now),
+          }, conflictAlgorithm: ConflictAlgorithm.ignore);
+        }
         return result;
       });
 
