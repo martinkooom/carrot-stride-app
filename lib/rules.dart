@@ -75,7 +75,20 @@ const catalog = [
     99,
     130,
   ], 0),
-  Uma('pay-the-butler', 'Pay the Butler', Rarity.sr, [77, 102, 91, 94, 78], 1),
+  Uma('pay-the-butler', 'Obey Your Master', Rarity.sr, [
+    77,
+    102,
+    91,
+    94,
+    78,
+  ], 1),
+  Uma('still-in-love', 'Still in Love', Rarity.ssr, [
+    137,
+    124,
+    112,
+    142,
+    106,
+  ], 3),
   Uma('kitasan-black', 'Kitasan Black', Rarity.ssr, [
     118,
     149,

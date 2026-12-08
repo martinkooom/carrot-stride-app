@@ -36,7 +36,8 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
   GameRow _player = {}, _day = {};
   Map<String, GameRow> _owned = {};
   List<GameRow> _raceAttempts = [];
-  Map<Crop, GameRow> _plots = {};
+  Map<Crop, int> _gardenStock = {};
+  List<GardenPlant> _gardenPlants = [];
   Crop? _raceFood;
   int _streak = 0, _screen = 0;
   bool _debug = false, _busy = false;
@@ -119,7 +120,8 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
     _day = day;
     _streak = streak;
     _raceAttempts = attempts;
-    _plots = plots;
+    _gardenStock = plots.stock;
+    _gardenPlants = plots.plants;
     if (_raceFood != null && _stock(_raceFood!) == 0) _raceFood = null;
     _owned = owned;
   }
@@ -450,17 +452,19 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
     );
   }
 
-  int _stock(Crop crop) => _plots[crop]?['stock'] as int? ?? 0;
+  int _stock(Crop crop) => _gardenStock[crop] ?? 0;
 
   Widget _garden() {
     final id = _player['active'] as String;
     return GardenPanel(
-      plots: _plots,
+      stock: _gardenStock,
+      plants: _gardenPlants,
       umaName: umaById(id).name,
       carrotQuarters: _owned[id]!['carrot_quarters'] as int,
       busy: _busy,
-      onPlant: (crop) => _run(() => _store!.plant(crop, DateTime.now())),
-      onHarvest: (crop) => _run(() => _store!.harvest(crop, DateTime.now())),
+      onPlant: (slot, crop) =>
+          _run(() => _store!.plant(slot, crop, DateTime.now())),
+      onHarvest: (plant) => _run(() => _store!.harvest(plant, DateTime.now())),
       onFeed: (crop) => _run(() => _store!.feedTrainingFood(id, crop)),
     );
   }

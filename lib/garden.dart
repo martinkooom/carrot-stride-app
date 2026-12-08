@@ -62,6 +62,9 @@ enum Crop {
 }
 
 const bondTargets = [6000, 18000, 40000, 75000, 120000];
+const gardenSlotCount = 4;
+
+typedef GardenPlant = ({Crop crop, int readyMs, int? slot});
 const bondXpPercent = [0, 2, 5, 8, 11, 15];
 
 int bondLevel(int steps) =>

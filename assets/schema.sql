@@ -56,6 +56,12 @@ CREATE TABLE OnlineAppleUse (
   reservation TEXT PRIMARY KEY
 );
 
+CREATE TABLE GardenSlot (
+  slot INTEGER PRIMARY KEY CHECK (slot BETWEEN 1 AND 4),
+  crop TEXT NOT NULL REFERENCES GardenPlot(crop),
+  ready_ms INTEGER NOT NULL
+);
+
 CREATE TABLE UmaTrophy (
   uma_id TEXT NOT NULL REFERENCES Uma(id),
   tier TEXT NOT NULL,

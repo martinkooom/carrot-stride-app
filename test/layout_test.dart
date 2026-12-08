@@ -51,25 +51,29 @@ void main() {
   ) async {
     await tester.binding.setSurfaceSize(const Size(320, 780));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    Crop? harvested;
+    GardenPlant? harvested;
     await tester.pumpWidget(
       phone(
         GardenPanel(
-          plots: {
-            Crop.carrot: {'ready_ms': 1, 'stock': 2},
-          },
+          stock: const {Crop.carrot: 2},
+          plants: const [
+            (crop: Crop.carrot, readyMs: 1, slot: 1),
+            (crop: Crop.carrot, readyMs: 2, slot: 2),
+          ],
           umaName: 'Haru Urara',
           carrotQuarters: 0,
           busy: false,
-          onPlant: (_) {},
+          onPlant: (_, _) {},
           onFeed: (_) {},
-          onHarvest: (crop) => harvested = crop,
+          onHarvest: (plant) => harvested = plant,
         ),
       ),
     );
-    expect(find.text('1 ready to harvest'), findsOneWidget);
-    await tester.tap(find.text('Harvest'));
-    expect(harvested, Crop.carrot);
+    expect(find.text('2 ready to harvest'), findsOneWidget);
+    expect(find.text('2 of 4 planting slots used'), findsOneWidget);
+    await tester.tap(find.text('Harvest').first);
+    expect(harvested?.crop, Crop.carrot);
+    expect(harvested?.slot, 1);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });

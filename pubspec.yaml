@@ -17,4 +17,5 @@ flutter:
   uses-material-design: true
   assets:
     - assets/schema.sql
+    - assets/garden/
     - assets/suncrest-hero.png

@@ -128,8 +128,8 @@ class _OnlineRaceScreenState extends State<OnlineRaceScreen> {
   }
 
   Future<void> _refreshApples() async {
-    final plots = await widget.store.garden();
-    _apples = plots[Crop.apple]?['stock'] as int? ?? 0;
+    final garden = await widget.store.garden();
+    _apples = garden.stock[Crop.apple] ?? 0;
     if (_apples == 0) _apple = false;
   }
 

@@ -31,6 +31,6 @@ void main() {
   });
   test('Deep Impact remains readable for existing saves and is retired', () {
     expect(umaById('deep-impact').retired, isTrue);
-    expect(catalog.where((uma) => !uma.retired).length, 23);
+    expect(catalog.where((uma) => !uma.retired).length, 24);
   });
 }

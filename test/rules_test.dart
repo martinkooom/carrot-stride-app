@@ -37,7 +37,7 @@ void main() {
     while (locked.isNotEmpty) {
       expect(locked.remove(chooseUnlock(locked, random)), isTrue);
     }
-    expect(catalog.length, 24);
+    expect(catalog.length, 25);
     expect(catalog.map((uma) => uma.id).toSet().length, catalog.length);
   });
 }

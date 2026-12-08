@@ -39,7 +39,8 @@ class BondGauge extends StatelessWidget {
 class GardenPanel extends StatefulWidget {
   const GardenPanel({
     super.key,
-    required this.plots,
+    required this.stock,
+    required this.plants,
     required this.umaName,
     required this.carrotQuarters,
     required this.busy,
@@ -47,11 +48,14 @@ class GardenPanel extends StatefulWidget {
     required this.onHarvest,
     required this.onFeed,
   });
-  final Map<Crop, Map<String, Object?>> plots;
+  final Map<Crop, int> stock;
+  final List<GardenPlant> plants;
   final String umaName;
   final int carrotQuarters;
   final bool busy;
-  final ValueChanged<Crop> onPlant, onHarvest, onFeed;
+  final void Function(int, Crop) onPlant;
+  final ValueChanged<GardenPlant> onHarvest;
+  final ValueChanged<Crop> onFeed;
 
   @override
   State<GardenPanel> createState() => _GardenPanelState();
@@ -80,141 +84,132 @@ class _GardenPanelState extends State<GardenPanel> {
     return '${minutes ~/ 60}h ${minutes % 60}m remaining';
   }
 
+  Widget _art(Crop crop) => Image.asset(
+    'assets/garden/${crop.name}.png',
+    width: 52,
+    height: 52,
+    excludeFromSemantics: true,
+  );
+
+  String _effect(Crop crop) => crop == Crop.honey
+      ? '${crop.effect}. Tokai Teio gets ${strideNumber(crop.trainingXpFor('tokai-teio'))} base XP at the boosted rate.'
+      : crop.effect;
+
+  Future<void> _pickCrop(int slot) async {
+    final crop = await showModalBottomSheet<Crop>(
+      context: context,
+      useSafeArea: true,
+      builder: (context) => ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.all(12),
+        children: [
+          ListTile(title: Text('Plant in slot $slot')),
+          for (final crop in Crop.values)
+            ListTile(
+              leading: _art(crop),
+              title: Text(crop.label),
+              subtitle: Text('${crop.growTime.inHours}h · ${_effect(crop)}'),
+              onTap: () => Navigator.pop(context, crop),
+            ),
+        ],
+      ),
+    );
+    if (mounted && crop != null && !widget.busy) widget.onPlant(slot, crop);
+  }
+
+  Widget _plantCard(GardenPlant plant, DateTime now) {
+    final left = DateTime.fromMillisecondsSinceEpoch(
+      plant.readyMs,
+    ).difference(now);
+    final ready = left <= Duration.zero;
+    return Card(
+      child: ListTile(
+        leading: _art(plant.crop),
+        title: Text(plant.crop.label),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(ready ? 'Ready to harvest' : _remaining(left)),
+            if (ready)
+              TextButton(
+                onPressed: widget.busy ? null : () => widget.onHarvest(plant),
+                child: const Text('Harvest'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final now = DateTime.now();
-    final readyCount = widget.plots.values.where((plot) {
-      final time = plot['ready_ms'] as int?;
-      return time != null && time <= now.millisecondsSinceEpoch;
-    }).length;
+    final ready = widget.plants
+        .where((plant) => plant.readyMs <= now.millisecondsSinceEpoch)
+        .length;
+    final bySlot = {
+      for (final plant in widget.plants)
+        if (plant.slot case final int slot) slot: plant,
+    };
+    final previous = widget.plants.where((plant) => plant.slot == null);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         StrideBanner(
-          title: readyCount == 0
-              ? 'Grow treats'
-              : '$readyCount ready to harvest',
-          caption: 'Training food and race boosts',
+          title: ready == 0 ? 'Grow treats' : '$ready ready to harvest',
+          caption: '${bySlot.length} of $gardenSlotCount planting slots used',
           icon: Icons.local_florist_outlined,
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 12),
+        for (var slot = 1; slot <= gardenSlotCount; slot++)
+          if (bySlot[slot] case final GardenPlant plant)
+            _plantCard(plant, now)
+          else
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.add),
+                title: Text('Plant in slot $slot'),
+                subtitle: const Text('Empty'),
+                onTap: widget.busy ? null : () => _pickCrop(slot),
+              ),
+            ),
+        if (previous.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Text(
+            'Crops from your previous garden',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          for (final plant in previous) _plantCard(plant, now),
+        ],
+        const SizedBox(height: 16),
+        Text('Harvested items', style: Theme.of(context).textTheme.titleLarge),
         if (widget.carrotQuarters > 0)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text(
-              '${widget.umaName} · ${strideNumber((widget.carrotQuarters / 4).ceil())} boosted base XP left',
+          Text(
+            '${widget.umaName} · ${strideNumber((widget.carrotQuarters / 4).ceil())} boosted base XP left',
+          ),
+        for (final crop in Crop.values)
+          Card(
+            child: ListTile(
+              leading: _art(crop),
+              title: Text('${crop.label} · ${widget.stock[crop] ?? 0} stored'),
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(_effect(crop)),
+                  if (crop.isTrainingFood)
+                    TextButton(
+                      onPressed:
+                          widget.busy ||
+                              (widget.stock[crop] ?? 0) == 0 ||
+                              widget.carrotQuarters > 0
+                          ? null
+                          : () => widget.onFeed(crop),
+                      child: Text('Feed ${widget.umaName}'),
+                    ),
+                ],
+              ),
             ),
           ),
-        for (final crop in Crop.values) ...[
-          Builder(
-            builder: (context) {
-              final plot = widget.plots[crop];
-              final stock = plot?['stock'] as int? ?? 0;
-              final readyMs = plot?['ready_ms'] as int?;
-              final left = readyMs == null
-                  ? null
-                  : DateTime.fromMillisecondsSinceEpoch(
-                      readyMs,
-                    ).difference(now);
-              final ready = left != null && left <= Duration.zero;
-              final (icon, accent) = switch (crop) {
-                Crop.carrot => (Icons.spa_outlined, strideAmber),
-                Crop.apple => (Icons.eco_outlined, const Color(0xffffa7a4)),
-                Crop.mint => (Icons.local_florist_outlined, strideMint),
-                Crop.carrotDrink => (Icons.local_drink_outlined, strideAmber),
-                Crop.honey => (Icons.hive_outlined, strideAmber),
-                Crop.strawberries => (
-                  Icons.eco_outlined,
-                  const Color(0xffffa7a4),
-                ),
-                Crop.blueberries => (
-                  Icons.eco_outlined,
-                  const Color(0xffb7bcff),
-                ),
-              };
-              return Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          StrideIcon(icon, color: accent),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              crop.label,
-                              style: theme.textTheme.titleMedium,
-                            ),
-                          ),
-                          StridePill('$stock stored', color: accent),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Text(crop.effect),
-                      if (crop == Crop.honey)
-                        Text(
-                          'Tokai Teio’s favorite · +50% XP for '
-                          '${strideNumber(crop.trainingXpFor('tokai-teio'))} base XP',
-                          style: TextStyle(color: accent),
-                        ),
-                      const SizedBox(height: 8),
-                      Text(
-                        left == null
-                            ? 'Grows in ${crop.growTime.inHours} hours'
-                            : ready
-                            ? 'Ready to harvest'
-                            : _remaining(left),
-                      ),
-                      if (left != null) ...[
-                        const SizedBox(height: 8),
-                        LinearProgressIndicator(
-                          value:
-                              (1 -
-                                      left.inMilliseconds /
-                                          crop.growTime.inMilliseconds)
-                                  .clamp(0, 1)
-                                  .toDouble(),
-                          color: accent,
-                          semanticsLabel: '${crop.label} growing progress',
-                        ),
-                      ],
-                      const SizedBox(height: 8),
-                      FilledButton.tonal(
-                        onPressed: widget.busy
-                            ? null
-                            : left == null
-                            ? () => widget.onPlant(crop)
-                            : ready
-                            ? () => widget.onHarvest(crop)
-                            : null,
-                        child: Text(
-                          left == null
-                              ? 'Plant'
-                              : ready
-                              ? 'Harvest'
-                              : 'Growing',
-                        ),
-                      ),
-                      if (crop.isTrainingFood)
-                        OutlinedButton(
-                          onPressed:
-                              widget.busy ||
-                                  stock == 0 ||
-                                  widget.carrotQuarters > 0
-                              ? null
-                              : () => widget.onFeed(crop),
-                          child: Text('Feed ${widget.umaName}'),
-                        ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
-        ],
       ],
     );
   }

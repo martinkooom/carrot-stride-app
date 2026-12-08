@@ -21,7 +21,7 @@ class GameStore {
         await getDatabasesPath(),
         debug ? 'stride-debug.db' : 'stride.db',
       ),
-      version: 5,
+      version: 6,
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) await _migrateGateSave(db);
         if (oldVersion < 3) {
@@ -67,6 +67,33 @@ class GameStore {
               OR (tier = 'tripleCrown' AND places = '1,1,1')
             GROUP BY uma_id, tier
           ''');
+        }
+        if (oldVersion < 6) {
+          await db.execute(
+            schema
+                .split(';')
+                .map((s) => s.trim())
+                .singleWhere((s) => s.startsWith('CREATE TABLE GardenSlot ')),
+          );
+          final growing = await db.query(
+            'GardenPlot',
+            where: 'ready_ms IS NOT NULL',
+            orderBy: 'ready_ms, crop',
+            limit: gardenSlotCount,
+          );
+          for (final (index, plant) in growing.indexed) {
+            await db.insert('GardenSlot', {
+              'slot': index + 1,
+              'crop': plant['crop'],
+              'ready_ms': plant['ready_ms'],
+            });
+            await db.update(
+              'GardenPlot',
+              {'ready_ms': null},
+              where: 'crop = ?',
+              whereArgs: [plant['crop']],
+            );
+          }
         }
       },
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
@@ -327,25 +354,67 @@ class GameStore {
         return result;
       });
 
-  Future<Map<Crop, GameRow>> garden() async => {
-    for (final row in await db.query('GardenPlot'))
-      Crop.values.byName(row['crop'] as String): row,
-  };
+  Future<({Map<Crop, int> stock, List<GardenPlant> plants})> garden() =>
+      db.transaction((tx) async {
+        final inventory = await tx.query('GardenPlot');
+        return (
+          stock: {
+            for (final row in inventory)
+              Crop.values.byName(row['crop'] as String): row['stock'] as int,
+          },
+          plants: [
+            for (final row in await tx.query('GardenSlot'))
+              (
+                crop: Crop.values.byName(row['crop'] as String),
+                readyMs: row['ready_ms'] as int,
+                slot: row['slot'] as int?,
+              ),
+            for (final row in inventory)
+              if (row['ready_ms'] case final int readyMs)
+                (
+                  crop: Crop.values.byName(row['crop'] as String),
+                  readyMs: readyMs,
+                  slot: null,
+                ),
+          ],
+        );
+      });
 
-  Future<void> plant(Crop crop, DateTime now) => db.transaction((tx) async {
-    await tx.rawInsert('INSERT OR IGNORE INTO GardenPlot (crop) VALUES (?)', [
-      crop.name,
-    ]);
-    await tx.rawUpdate(
-      'UPDATE GardenPlot SET ready_ms = ? WHERE crop = ? AND ready_ms IS NULL',
-      [now.add(crop.growTime).millisecondsSinceEpoch, crop.name],
-    );
-  });
+  Future<void> plant(int slot, Crop crop, DateTime now) =>
+      db.transaction((tx) async {
+        await tx.insert('GardenPlot', {
+          'crop': crop.name,
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+        await tx.insert('GardenSlot', {
+          'slot': slot,
+          'crop': crop.name,
+          'ready_ms': now.add(crop.growTime).millisecondsSinceEpoch,
+        });
+      });
 
-  Future<void> harvest(Crop crop, DateTime now) => db.rawUpdate(
-    'UPDATE GardenPlot SET stock = stock + 1, ready_ms = NULL WHERE crop = ? AND ready_ms <= ?',
-    [crop.name, now.millisecondsSinceEpoch],
-  );
+  Future<void> harvest(GardenPlant plant, DateTime now) =>
+      db.transaction((tx) async {
+        final nowMs = now.millisecondsSinceEpoch;
+        if (plant.slot == null) {
+          await tx.rawUpdate(
+            'UPDATE GardenPlot SET stock = stock + 1, ready_ms = NULL '
+            'WHERE crop = ? AND ready_ms = ? AND ready_ms <= ?',
+            [plant.crop.name, plant.readyMs, nowMs],
+          );
+          return;
+        }
+        final removed = await tx.delete(
+          'GardenSlot',
+          where: 'slot = ? AND crop = ? AND ready_ms = ? AND ready_ms <= ?',
+          whereArgs: [plant.slot, plant.crop.name, plant.readyMs, nowMs],
+        );
+        if (removed == 1) {
+          await tx.rawUpdate(
+            'UPDATE GardenPlot SET stock = stock + 1 WHERE crop = ?',
+            [plant.crop.name],
+          );
+        }
+      });
 
   Future<void> feedTrainingFood(String id, Crop crop) =>
       db.transaction((tx) async {
