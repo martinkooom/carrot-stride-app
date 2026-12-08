@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'aptitudes.dart';
 import 'rules.dart';
 import 'skills.dart';
 
@@ -80,6 +81,7 @@ typedef RaceHeat = ({
   List<RaceLane> finish,
   int place,
   UmaSkill? skill,
+  RaceAptitude? aptitude,
 });
 typedef RaceResult = ({
   RaceTier tier,
@@ -104,10 +106,14 @@ RaceResult runRace(
   Random random, {
   int foodPercent = 0,
   int bond = 0,
+  List<AptitudeGrade>? aptitudes,
 }) {
   final heats = <RaceHeat>[];
   final skill = bond >= skillBondLevel ? umaSkills[uma.id] : null;
   for (final course in tier.courses) {
+    final aptitude = aptitudes == null
+        ? null
+        : RaceAptitude.forCourse(aptitudes, course.meters);
     final appliedSkill = skill != null && skill.appliesTo(course.meters)
         ? skill
         : null;
@@ -119,7 +125,8 @@ RaceResult runRace(
         : weighted[appliedSkill.stat] * appliedSkill.percent / 100;
     final ability =
         ((power(weighted) + skillBonus) / power(course.weights)) *
-        (1 + foodPercent / 100);
+        (1 + foodPercent / 100) *
+        (aptitude?.factor ?? 1);
     double time(double rating) {
       final pace = 10 + sqrt(max(1, rating)) * 0.62;
       return course.meters / pace;
@@ -149,6 +156,7 @@ RaceResult runRace(
       finish: lanes,
       place: lanes.indexWhere((lane) => lane.player) + 1,
       skill: appliedSkill,
+      aptitude: aptitude,
     ));
   }
 

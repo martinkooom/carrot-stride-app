@@ -2,6 +2,7 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import 'aptitudes.dart';
 import 'garden.dart';
 import 'races.dart';
 import 'stride_ui.dart';
@@ -11,6 +12,7 @@ class RaceMenu extends StatelessWidget {
     super.key,
     required this.umaName,
     required this.power,
+    required this.aptitudes,
     required this.attempts,
     required this.busy,
     required this.food,
@@ -21,6 +23,7 @@ class RaceMenu extends StatelessWidget {
 
   final String umaName;
   final int power;
+  final List<AptitudeGrade> aptitudes;
   final List<({RaceTier tier, String umaName, String places})> attempts;
   final bool busy;
   final Crop? food;
@@ -114,6 +117,14 @@ class RaceMenu extends StatelessWidget {
                         : '3 heats · Win all 3 · ${tier.recommendedPower} suggested power',
                   ),
                   const SizedBox(height: 8),
+                  for (final course in tier.courses)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: _AptitudeSummary(
+                        fit: RaceAptitude.forCourse(aptitudes, course.meters),
+                        course: tier.courses.length > 1 ? course : null,
+                      ),
+                    ),
                   Text(
                     'Win reward · ${raceRewardLabel(advertisedReward(tier))}',
                     style: theme.textTheme.bodyMedium?.copyWith(
@@ -149,6 +160,41 @@ class RaceMenu extends StatelessWidget {
               subtitle: Text('${attempt.umaName} · Finished ${attempt.places}'),
             ),
         ],
+      ],
+    );
+  }
+}
+
+class _AptitudeSummary extends StatelessWidget {
+  const _AptitudeSummary({required this.fit, this.course});
+
+  final RaceAptitude fit;
+  final RaceCourse? course;
+
+  @override
+  Widget build(BuildContext context) {
+    final percent = ((fit.factor - 1) * 100).toStringAsFixed(1);
+    final sign = fit.factor > 1 ? '+' : '';
+    final effect = fit.factor == 1
+        ? 'Neutral'
+        : '$sign$percent% racing ability';
+    final color = fit.factor < 1 ? const Color(0xffffb49d) : strideMint;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (course case final RaceCourse heat)
+          Text('${heat.name} · ${heat.meters} m'),
+        Wrap(
+          spacing: 6,
+          runSpacing: 4,
+          children: [
+            StridePill('Turf ${fit.turf.label}'),
+            StridePill(
+              '${Aptitude.values[fit.distance.index + 1].label} ${fit.grade.label}',
+            ),
+            StridePill(effect, color: color),
+          ],
+        ),
       ],
     );
   }
@@ -205,6 +251,8 @@ class _RaceReplayState extends State<RaceReplay> {
                 Text('Heat ${_heat + 1} of ${result.heats.length}'),
               Text(heat.course.name, style: theme.textTheme.headlineMedium),
               Text('${heat.course.meters} m'),
+              if (heat.aptitude case final RaceAptitude fit)
+                _AptitudeSummary(fit: fit),
               const SizedBox(height: 20),
               for (final lane in lanes)
                 Padding(

@@ -3,12 +3,14 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as path;
 import 'package:sqflite/sqflite.dart';
 import 'garden.dart';
+import 'aptitudes.dart';
 import 'missions.dart';
 import 'career.dart';
 import 'races.dart';
 import 'rules.dart';
 
 typedef GameRow = Map<String, Object?>;
+const _previousGateInterval = 25000;
 
 class GameStore {
   GameStore(this.db, this.rng);
@@ -22,7 +24,7 @@ class GameStore {
         await getDatabasesPath(),
         debug ? 'stride-debug.db' : 'stride.db',
       ),
-      version: 8,
+      version: 9,
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) await _migrateGateSave(db);
         if (oldVersion < 3) {
@@ -129,6 +131,13 @@ class GameStore {
               whereArgs: [id],
             );
           }
+        }
+        if (oldVersion < 9) {
+          await db.execute('ALTER TABLE Uma ADD COLUMN aptitude_grades TEXT');
+          await db.rawUpdate(
+            'UPDATE Player SET gates = gates + lifetime / ? - lifetime / ?',
+            [gateInterval, _previousGateInterval],
+          );
         }
       },
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
@@ -305,10 +314,30 @@ class GameStore {
         );
       });
 
+  Future<void> upgradeAptitude(String id, Aptitude aptitude) =>
+      db.transaction((tx) async {
+        final rows = await tx.query('Uma', where: 'id = ?', whereArgs: [id]);
+        if (rows.isEmpty) return;
+        final row = rows.single;
+        final grades = aptitudeGrades(id, row['aptitude_grades'] as String?);
+        if (aptitudeMarksAvailable(id, row) <= 0 ||
+            !canRaiseAptitude(grades, aptitude)) {
+          return;
+        }
+        final index = aptitude.index;
+        grades[index] = AptitudeGrade.values[grades[index].index + 1];
+        await tx.update(
+          'Uma',
+          {'aptitude_grades': grades.map((grade) => grade.name).join()},
+          where: 'id = ?',
+          whereArgs: [id],
+        );
+      });
+
   Future<Uma> openGate(DateTime now) => db.transaction((tx) async {
     final row = await player(tx);
     final gates = row['gates'] as int;
-    if (gates < 1) throw StateError('Walk 25,000 steps to earn a gate.');
+    if (gates < 1) throw StateError('Walk 10,000 steps to earn a gate.');
     final owned = (await tx.query(
       'Uma',
       columns: ['id'],
@@ -317,9 +346,16 @@ class GameStore {
         .where((uma) => !uma.retired && !owned.contains(uma.id))
         .toList();
     if (locked.isEmpty) throw StateError('Your stable is complete.');
-    final uma = chooseUnlock(locked, rng);
+    final starter = nextStarterRecruit(owned);
+    final uma = starter ?? chooseUnlock(locked, rng);
     await tx.insert('Uma', uma.initialRow());
-    await tx.update('Player', {'gates': gates - 1});
+    await tx.update('Player', {
+      'gates': gates - 1,
+      if (starter != null && row['bench1'] == null)
+        'bench1': uma.id
+      else if (starter != null && row['bench2'] == null)
+        'bench2': uma.id,
+    });
     await tx.insert('GachaHistory', {
       'pulled_at': now.toUtc().toIso8601String(),
       'banner': 'gate',
@@ -373,6 +409,10 @@ class GameStore {
           rng,
           foodPercent: food?.racePercent ?? 0,
           bond: bondLevel(owned['bond_steps'] as int),
+          aptitudes: aptitudeGrades(
+            uma.id,
+            owned['aptitude_grades'] as String?,
+          ),
         );
         if (result.rewards.isNotEmpty) {
           await tx.update(
@@ -588,7 +628,7 @@ class GameStore {
       'ALTER TABLE Uma ADD COLUMN points INTEGER NOT NULL DEFAULT 0',
     );
     await db.rawUpdate('UPDATE Player SET gates = lifetime / ?', [
-      gateInterval,
+      _previousGateInterval,
     ]);
     await db.rawUpdate('UPDATE Uma SET points = (level - 1) * ?', [5]);
     await db.execute('PRAGMA defer_foreign_keys = ON');

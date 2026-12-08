@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'online_screen.dart';
 import 'garden.dart';
+import 'aptitudes.dart';
 import 'missions.dart';
 import 'recruit_reveal.dart';
 import 'career_screen.dart';
@@ -44,6 +45,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
   List<GardenPlant> _gardenPlants = [];
   Crop? _raceFood;
   int _streak = 0, _screen = 0;
+  String _homeSlot = 'active';
   bool _debug = false, _busy = false;
   String? _error;
   DateTime _now = DateTime.now();
@@ -267,6 +269,26 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
         builder: (context) => StatefulBuilder(
           builder: (context, update) {
             final current = _owned[uma.id];
+            final activeFocus = current == null
+                ? null
+                : TrainingFocus.fromRow(current);
+            final queuedFocus = current?['training_next'] as String?;
+            final selectedFocus = queuedFocus == null
+                ? activeFocus
+                : TrainingFocus.values.byName(queuedFocus);
+            final grades = aptitudeGrades(
+              uma.id,
+              current?['aptitude_grades'] as String?,
+            );
+            final marks = current == null
+                ? 0
+                : aptitudeMarksAvailable(uma.id, current);
+            final earned = current == null
+                ? 0
+                : aptitudeMarksEarned(
+                    current['level'] as int,
+                    current['milestone_half_steps'] as int,
+                  );
             final stats = [
               for (var i = 0; i < statKeys.length; i++)
                 current?[statKeys[i]] as int? ?? uma.base[i],
@@ -290,6 +312,74 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
                         : 'Level ${current['level']}',
                   ),
                   Text('Power ${power(stats)} · Rank ${rank(power(stats))}'),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Race aptitudes',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const Text(
+                    'Higher Turf and matching distance grades improve daily race performance.',
+                  ),
+                  if (current != null) ...[
+                    Text(
+                      '$marks of ${aptitudeMilestones.length} upgrade marks available',
+                    ),
+                    if (earned < aptitudeMilestones.length)
+                      Text(
+                        'Next mark at level ${aptitudeMilestones[earned].level} and '
+                        '${strideNumber(aptitudeMilestones[earned].steps)} career steps',
+                      ),
+                  ],
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      for (final (index, aptitude) in Aptitude.values.indexed)
+                        if (current != null &&
+                            marks > 0 &&
+                            canRaiseAptitude(grades, aptitude))
+                          ActionChip(
+                            label: Text(
+                              '${aptitude.label} ${grades[index].label} → ${AptitudeGrade.values[grades[index].index + 1].label}',
+                            ),
+                            onPressed: () async {
+                              await _run(
+                                () => _store!.upgradeAptitude(uma.id, aptitude),
+                              );
+                              if (context.mounted) update(() {});
+                            },
+                          )
+                        else
+                          StridePill(
+                            '${aptitude.label} ${grades[index].label}',
+                          ),
+                    ],
+                  ),
+                  ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                    title: const Text('How aptitude upgrades work'),
+                    children: [
+                      const Text(
+                        'Grades go from G to A. Spend one upgrade mark to raise a grade by one letter. '
+                        'When a mark is available, tap a grade with an arrow to upgrade it.',
+                      ),
+                      const SizedBox(height: 8),
+                      const Text(
+                        'Each Uma earns four marks by reaching both the required level and career step total. '
+                        'Active Umas earn one career step per step walked. Benched Umas earn half.',
+                      ),
+                      const SizedBox(height: 8),
+                      for (final goal in aptitudeMilestones)
+                        Text(
+                          'Level ${goal.level} · ${strideNumber(goal.steps)} career steps',
+                        ),
+                      const SizedBox(height: 8),
+                      const Text(
+                        'Only one distance can reach A. Turf can also reach A and applies to all daily races.',
+                      ),
+                    ],
+                  ),
                   if (umaSkills[uma.id] case final skill?) ...[
                     const SizedBox(height: 12),
                     Text(
@@ -304,7 +394,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
                           : 'Unlock at Bond $skillBondLevel',
                     ),
                   ],
-                  if (current != null) ...[
+                  if (current != null && selectedFocus != null) ...[
                     const SizedBox(height: 12),
                     DropdownButtonFormField<TrainingFocus>(
                       isExpanded: true,
@@ -312,10 +402,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
                         current['training_focus'],
                         current['training_next'],
                       )),
-                      initialValue: TrainingFocus.values.byName(
-                        current['training_next'] as String? ??
-                            TrainingFocus.fromRow(current).name,
-                      ),
+                      initialValue: selectedFocus,
                       decoration: const InputDecoration(
                         labelText: 'Training focus',
                       ),
@@ -338,9 +425,29 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
                         if (context.mounted) update(() {});
                       },
                     ),
+                    const SizedBox(height: 8),
+                    if (queuedFocus != null)
+                      Text(
+                        '${activeFocus!.label} finishes this level before ${selectedFocus.label} starts.',
+                      ),
                     Text(
-                      '${TrainingFocus.fromRow(current).label} · +${TrainingFocus.fromRow(current).points} stats per level'
-                      '${current['training_next'] == null ? '' : ' · Focus switches after this level'}',
+                      'Each ${selectedFocus.label} level adds ${selectedFocus.points} stat points total, split across the five stats.',
+                    ),
+                    const SizedBox(height: 4),
+                    const Text('Average gains per level'),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        for (var i = 0; i < statKeys.length; i++)
+                          StridePill(
+                            '${statKeys[i].toUpperCase()} +${(selectedFocus.points * selectedFocus.weights[i] / 100).toStringAsFixed(1)}',
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Once a stat reaches its cap, its points go to other stats.',
                     ),
                     const SizedBox(height: 12),
                     BondGauge(steps: current['bond_steps'] as int),
@@ -379,58 +486,117 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
     );
   }
 
-  Widget _home() {
-    final theme = Theme.of(context);
-    final uma = umaById(_player['active'] as String);
+  Widget _homeTeam() {
+    final slots = [
+      for (final slot in ['active', 'bench1', 'bench2'])
+        if (_player[slot] is String) slot,
+    ];
+    final selected = slots.contains(_homeSlot) ? _homeSlot : 'active';
+    final index = slots.indexOf(selected);
+    final uma = umaById(_player[selected] as String);
     final owned = _owned[uma.id]!;
     final level = owned['level'] as int;
     final xp = (owned['xp_quarters'] as int) ~/ 4;
     final focus = TrainingFocus.fromRow(owned);
+    final queued = owned['training_next'] as String?;
+    var drag = 0.0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (slots.length > 1) ...[
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            children: [
+              for (final slot in slots)
+                ChoiceChip(
+                  label: Text(switch (slot) {
+                    'active' => 'Active',
+                    'bench1' => 'Bench 1',
+                    _ => 'Bench 2',
+                  }),
+                  selected: selected == slot,
+                  onSelected: (_) => setState(() => _homeSlot = slot),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+        ],
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onHorizontalDragStart: slots.length < 2 ? null : (_) => drag = 0,
+          onHorizontalDragUpdate: slots.length < 2
+              ? null
+              : (details) => drag += details.delta.dx,
+          onHorizontalDragEnd: slots.length < 2
+              ? null
+              : (_) {
+                  if (drag.abs() < 30) return;
+                  final next = (index + (drag < 0 ? 1 : -1)).clamp(
+                    0,
+                    slots.length - 1,
+                  );
+                  setState(() => _homeSlot = slots[next]);
+                },
+          child: StrideBanner(
+            title: uma.name,
+            caption: selected == 'active'
+                ? 'Active Uma · 100% XP'
+                : 'Benched Uma · 25% XP',
+            illustrated: uma.artAsset == null,
+            characterArt: uma.artAsset,
+            accent: strideAmber,
+            footer: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    StridePill('Level $level', color: strideAmber),
+                    StridePill(
+                      'Bond ${bondLevel(owned['bond_steps'] as int)} / 5',
+                      icon: Icons.favorite_border,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: 170,
+                  child: LinearProgressIndicator(
+                    value: (xp / focus.xp).clamp(0, 1).toDouble(),
+                    backgroundColor: Colors.black54,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '${focus.label} · ${strideNumber(xp)} / ${strideNumber(focus.xp)} XP',
+                ),
+                if (queued != null)
+                  Text(
+                    '${TrainingFocus.values.byName(queued).label} starts after this level',
+                  ),
+                const SizedBox(height: 8),
+                FilledButton.tonal(
+                  onPressed: () => _details(uma),
+                  child: const Text('Stats & training'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _home() {
+    final theme = Theme.of(context);
     final steps = _day['steps'] as int;
     final entries = dailyRaceLimit - _raceAttempts.length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        StrideBanner(
-          title: uma.name,
-          caption: 'Active Uma',
-          illustrated: uma.artAsset == null,
-          characterArt: uma.artAsset,
-          accent: strideAmber,
-          footer: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  StridePill('Level $level', color: strideAmber),
-                  StridePill(
-                    'Bond ${bondLevel(owned['bond_steps'] as int)} / 5',
-                    icon: Icons.favorite_border,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              SizedBox(
-                width: 170,
-                child: LinearProgressIndicator(
-                  value: (xp / focus.xp).clamp(0, 1).toDouble(),
-                  backgroundColor: Colors.black54,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                '${focus.label} · ${strideNumber(xp)} / ${strideNumber(focus.xp)} XP',
-              ),
-              const SizedBox(height: 8),
-              FilledButton.tonal(
-                onPressed: () => _details(uma),
-                child: const Text('Stats & training'),
-              ),
-            ],
-          ),
-        ),
+        _homeTeam(),
         const SizedBox(height: 14),
         Card(
           child: Padding(
@@ -590,6 +756,10 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
         const SizedBox(height: 10),
         RaceMenu(
           umaName: uma.name,
+          aptitudes: aptitudeGrades(
+            uma.id,
+            owned['aptitude_grades'] as String?,
+          ),
           power: power([for (final stat in statKeys) owned[stat] as int]),
           attempts: [
             for (final attempt in _raceAttempts)
@@ -697,6 +867,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
 
   Widget _recruit() {
     final gates = _player['gates'] as int;
+    final starter = nextStarterRecruit(_owned.keys);
     final lifetime = _player['lifetime'] as int;
     final remaining = gateInterval - lifetime % gateInterval;
     final locked = catalog
@@ -711,7 +882,9 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
           icon: Icons.door_front_door_outlined,
           accent: strideAmber,
           footer: Text(
-            locked == 0
+            starter != null
+                ? 'Next guaranteed recruit · ${starter.name}'
+                : locked == 0
                 ? 'Your stable is complete.'
                 : '$locked Umas left to recruit',
           ),

@@ -120,7 +120,7 @@ const catalog = [
 ];
 
 Uma umaById(String id) => catalog.firstWhere((uma) => uma.id == id);
-const gateInterval = 25000;
+const gateInterval = 10000;
 int power(Iterable<int> stats) => stats.fold(0, (a, b) => a + b);
 String rank(int rating) =>
     'GFEDCBAS'[[
@@ -243,6 +243,15 @@ typedef LevelEvent = ({String name, int level, Map<String, int> gains});
 
 int gatesEarned(int before, int next) =>
     next ~/ gateInterval - before ~/ gateInterval;
+
+const starterRecruits = ['tokai-teio', 'mejiro-mcqueen'];
+
+Uma? nextStarterRecruit(Iterable<String> owned) {
+  for (final id in starterRecruits) {
+    if (!owned.contains(id)) return umaById(id);
+  }
+  return null;
+}
 
 Uma chooseUnlock(List<Uma> locked, Random rng) {
   final pools = [

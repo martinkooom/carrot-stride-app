@@ -16,6 +16,7 @@ CREATE TABLE Uma (
   training_focus TEXT NOT NULL DEFAULT 'mile',
   training_next TEXT,
   training_cursor INTEGER NOT NULL DEFAULT 0,
+  aptitude_grades TEXT,
   bond_steps INTEGER NOT NULL DEFAULT 0,
   milestone_half_steps INTEGER NOT NULL DEFAULT 0,
   carrot_quarters INTEGER NOT NULL DEFAULT 0,

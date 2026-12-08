@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:carrot_stride/garden.dart';
+import 'package:carrot_stride/aptitudes.dart';
 import 'package:carrot_stride/garden_screen.dart';
 import 'package:carrot_stride/race_screen.dart';
 import 'package:carrot_stride/races.dart';
@@ -88,6 +89,7 @@ void main() {
       phone(
         RaceMenu(
           umaName: 'Matikanetannhauser',
+          aptitudes: aptitudeGrades('matikanetannhauser'),
           power: 800,
           attempts: const [],
           busy: false,

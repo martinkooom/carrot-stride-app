@@ -58,11 +58,27 @@ void main() {
     },
   );
 
-  test('gates only pay on 25,000-step crossings', () {
-    expect(gatesEarned(0, 24999), 0);
-    expect(gatesEarned(24999, 25000), 1);
-    expect(gatesEarned(25000, 75000), 2);
+  test('gates only pay on 10,000-step crossings', () {
+    expect(gatesEarned(0, 9999), 0);
+    expect(gatesEarned(9999, 10000), 1);
+    expect(gatesEarned(10000, 30000), 2);
   });
+
+  test(
+    'starter recruiting skips owned Umas before returning to random gates',
+    () {
+      expect(nextStarterRecruit({'haru-urara'})?.id, 'tokai-teio');
+      expect(
+        nextStarterRecruit({'haru-urara', 'tokai-teio'})?.id,
+        'mejiro-mcqueen',
+      );
+      expect(
+        nextStarterRecruit({'haru-urara', 'mejiro-mcqueen'})?.id,
+        'tokai-teio',
+      );
+      expect(nextStarterRecruit({'haru-urara', ...starterRecruits}), isNull);
+    },
+  );
 
   test('gate selects only from locked Umas', () {
     final locked = catalog.skip(1).toList();
