@@ -200,6 +200,7 @@ class StrideBanner extends StatelessWidget {
     required this.caption,
     this.icon,
     this.illustrated = false,
+    this.portrait,
     this.accent = strideMint,
     this.footer,
   });
@@ -208,6 +209,7 @@ class StrideBanner extends StatelessWidget {
   final bool illustrated;
   final Color accent;
   final Widget? footer;
+  final Widget? portrait;
 
   @override
   Widget build(BuildContext context) {
@@ -271,15 +273,25 @@ class StrideBanner extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 5),
-                FractionallySizedBox(
-                  widthFactor: illustrated ? .82 : 1,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    title,
-                    style: theme.textTheme.headlineMedium?.copyWith(
-                      color: strideText,
+                Row(
+                  children: [
+                    Expanded(
+                      child: FractionallySizedBox(
+                        widthFactor: illustrated && portrait == null ? .82 : 1,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          title,
+                          style: theme.textTheme.headlineMedium?.copyWith(
+                            color: strideText,
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
+                    if (portrait != null) ...[
+                      const SizedBox(width: 8),
+                      portrait!,
+                    ],
+                  ],
                 ),
                 if (footer != null) ...[const SizedBox(height: 13), footer!],
               ],

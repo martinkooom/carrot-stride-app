@@ -233,6 +233,10 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
               body: ListView(
                 padding: const EdgeInsets.all(24),
                 children: [
+                  if (uma.id == 'haru-urara') ...[
+                    const Center(child: _HaruUraraArt(width: 140, height: 210)),
+                    const SizedBox(height: 16),
+                  ],
                   Text(
                     uma.rarity.name.toUpperCase(),
                     style: TextStyle(
@@ -317,6 +321,9 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
           title: uma.name,
           caption: 'Active Uma',
           illustrated: true,
+          portrait: uma.id == 'haru-urara'
+              ? const _HaruUraraArt(width: 58, height: 76)
+              : null,
           accent: strideAmber,
           footer: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -655,12 +662,14 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
       ))
         Card(
           child: ListTile(
-            leading: StrideIcon(
-              _owned.containsKey(uma.id)
-                  ? Icons.badge_outlined
-                  : Icons.lock_outline,
-              color: _rarityColor(uma.rarity),
-            ),
+            leading: uma.id == 'haru-urara'
+                ? const _HaruUraraArt(width: 40, height: 48)
+                : StrideIcon(
+                    _owned.containsKey(uma.id)
+                        ? Icons.badge_outlined
+                        : Icons.lock_outline,
+                    color: _rarityColor(uma.rarity),
+                  ),
             title: Text(uma.name),
             subtitle: Text(
               _owned.containsKey(uma.id)
@@ -823,6 +832,25 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
           : null,
     );
   }
+}
+
+class _HaruUraraArt extends StatelessWidget {
+  const _HaruUraraArt({required this.width, required this.height});
+
+  final double width, height;
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(12),
+    child: Image.asset(
+      'assets/umas/haru-urara.png',
+      width: width,
+      height: height,
+      fit: BoxFit.contain,
+      cacheHeight: (height * MediaQuery.devicePixelRatioOf(context)).round(),
+      excludeFromSemantics: true,
+    ),
+  );
 }
 
 class _Reveal extends StatefulWidget {
