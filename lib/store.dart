@@ -341,7 +341,7 @@ class GameStore {
     final owned = (await tx.query(
       'Uma',
       columns: ['id'],
-    )).map((row) => row['id']).toSet();
+    )).map((row) => row['id'] as String).toSet();
     final locked = catalog
         .where((uma) => !uma.retired && !owned.contains(uma.id))
         .toList();
