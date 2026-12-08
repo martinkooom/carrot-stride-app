@@ -24,7 +24,7 @@ class GameStore {
         await getDatabasesPath(),
         debug ? 'stride-debug.db' : 'stride.db',
       ),
-      version: 10,
+      version: 11,
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) await _migrateGateSave(db);
         if (oldVersion < 3) {
@@ -140,6 +140,16 @@ class GameStore {
           );
         }
         if (oldVersion < 10) await _grantStarterTeam(db);
+        if (oldVersion < 11) {
+          await db.execute(
+            schema
+                .split(';')
+                .map((s) => s.trim())
+                .singleWhere(
+                  (s) => s.startsWith('CREATE TABLE LeaderboardProfile '),
+                ),
+          );
+        }
       },
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: (db, version) async {

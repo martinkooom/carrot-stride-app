@@ -1,14 +1,14 @@
 # Carrot Stride online beta
 
-The Worker serves the Android download and invite-code races. Each invite lasts seven days. The two players use balanced presets and their active Uma names. Local saves and step data stay on each device. The offline daily races still run on the phone.
+The Worker serves the Android download, invite-code races, and the public leaderboard. Each invite lasts seven days. The two racers use balanced presets and their active Uma names. Players can publish or remove their leaderboard entry from the app. Entries include a nickname, lifetime step total, and best Uma's name, level, and power. Rankings use player-reported totals. The offline daily races still run on the phone.
 
 ## Deploy from a free Cloudflare account
 
-From the `cloud` directory, prepare the verified APK and create the database:
+From `carrot-stride/cloud`, prepare the verified APK and create the database:
 
 ```sh
 node --test worker.test.mjs
-node prepare-apk.mjs /path/to/Carrot-Stride-0.4.1.apk
+node prepare-apk.mjs ../../Carrot-Stride-0.3.0.apk
 npx wrangler login
 npx wrangler d1 create carrot-stride-races
 ```

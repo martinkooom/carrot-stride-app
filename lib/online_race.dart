@@ -11,7 +11,7 @@ const onlineStyles = {
   'closer': 'Late closer',
 };
 const _alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const _configuredServer = String.fromEnvironment(
+const configuredServer = String.fromEnvironment(
   'CARROT_SERVER',
   defaultValue: 'https://carrot-stride.carrot-stride-races-257b32.workers.dev',
 );
@@ -82,14 +82,14 @@ class OnlineSave {
 
   Future<({String server, OnlineEntry? entry})> load() async {
     final rows = await db.query('OnlineSave');
-    if (rows.isEmpty) return (server: _configuredServer, entry: null);
+    if (rows.isEmpty) return (server: configuredServer, entry: null);
     final row = rows.single;
     final entry = row['entry'] as String?;
     final data = entry == null
         ? null
         : jsonDecode(entry) as Map<String, dynamic>;
     return (
-      server: row['server'] as String? ?? _configuredServer,
+      server: row['server'] as String? ?? configuredServer,
       entry: data == null
           ? null
           : (

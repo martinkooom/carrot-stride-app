@@ -78,3 +78,9 @@ CREATE TABLE MissionClaim (
   mission TEXT NOT NULL,
   PRIMARY KEY (day, mission)
 );
+
+CREATE TABLE LeaderboardProfile (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  token TEXT NOT NULL,
+  nickname TEXT NOT NULL
+);

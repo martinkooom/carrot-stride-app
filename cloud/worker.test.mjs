@@ -12,9 +12,11 @@ function fixture() {
   const db = new DatabaseSync(':memory:');
   db.exec(readFileSync(new URL('./migrations/0001_invite_races.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./migrations/0002_race_apples.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('./migrations/0003_leaderboard.sql', import.meta.url), 'utf8'));
   const RACES = {
     prepare(sql) {
       return {
+        all: async () => ({results: db.prepare(sql).all()}),
         bind(...args) {
           return {first: async () => db.prepare(sql).get(...args), run: async () => db.prepare(sql).run(...args)};
         },
@@ -72,4 +74,31 @@ test('download responds with the exact bytes in order', async () => {
   const response = await worker.fetch(new Request(url), env);
   assert.equal(response.status, 200);
   assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes);
+});
+
+test('leaderboard sorts both categories and a player can update or remove their own score', async () => {
+  const {env} = fixture();
+  const entry = {nickname: 'Walker', lifetime_steps: 25000, uma_name: 'Haru Urara', uma_level: 12, uma_power: 450};
+  async function send(method, token, data, sort = 'steps') {
+    const response = await worker.fetch(new Request('https://stride.example/api/leaderboard?sort=' + sort, {
+      method,
+      headers: {'authorization': 'Bearer ' + token, 'content-type': 'application/json'},
+      body: data ? JSON.stringify(data) : undefined,
+    }), env);
+    return {status: response.status, data: await response.json()};
+  }
+  assert.equal((await send('PUT', '', entry)).status, 401);
+  assert.equal((await send('PUT', host, {...entry, uma_power: 5001})).status, 400);
+  assert.equal((await send('PUT', host, entry)).status, 200);
+  assert.equal((await send('PUT', guest, {...entry, nickname: 'Runner', lifetime_steps: 10000, uma_power: 650})).status, 200);
+  assert.equal((await send('PUT', host, {...entry, lifetime_steps: 26000})).status, 200);
+  const steps = (await send('GET', '')).data.entries;
+  assert.deepEqual(steps.map(row => row.nickname), ['Walker', 'Runner']);
+  assert.deepEqual(Object.keys(steps[0]).sort(), Object.keys(entry).sort());
+  assert.equal(steps[0].lifetime_steps, 26000);
+  assert.deepEqual((await send('GET', '', null, 'power')).data.entries.map(row => row.nickname), ['Runner', 'Walker']);
+  assert.equal((await send('DELETE', stranger)).status, 200);
+  assert.equal((await send('GET', '')).data.entries.length, 2);
+  assert.equal((await send('DELETE', host)).status, 200);
+  assert.deepEqual((await send('GET', '')).data.entries.map(row => row.nickname), ['Runner']);
 });

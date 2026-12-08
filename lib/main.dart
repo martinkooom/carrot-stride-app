@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'online_screen.dart';
+import 'app_updates.dart';
+import 'leaderboard_screen.dart';
 import 'garden.dart';
 import 'aptitudes.dart';
 import 'missions.dart';
@@ -49,6 +51,10 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
   bool _collectionTab = false, _showLocked = false, _friendTab = false;
   bool _debug = false, _busy = false;
   String? _error;
+  ApkUpdate? _update;
+  DateTime? _lastUpdateCheck;
+  bool _checkingUpdate = false;
+  String? _updateStatus;
   DateTime _now = DateTime.now();
   Timer? _timer;
   static const _labels = [
@@ -79,6 +85,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
         if (_player['health_connected'] == 1) await _sync();
       }),
     );
+    unawaited(_checkForUpdate());
     _timer = Timer.periodic(const Duration(minutes: 2), (_) {
       if (_player['health_connected'] == 1 &&
           !_debug &&
@@ -94,11 +101,48 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(_checkForUpdate());
     if (state == AppLifecycleState.resumed && _store != null) {
       unawaited(
         _run(() async {
           if (!_debug && _player['health_connected'] == 1) await _sync();
         }),
+      );
+    }
+  }
+
+  Future<void> _checkForUpdate({bool manual = false}) async {
+    if (!mounted ||
+        _checkingUpdate ||
+        defaultTargetPlatform != TargetPlatform.android)
+      return;
+    final now = DateTime.now();
+    if (!manual &&
+        _lastUpdateCheck != null &&
+        now.difference(_lastUpdateCheck!) < const Duration(hours: 6))
+      return;
+    _lastUpdateCheck = now;
+    setState(() {
+      _checkingUpdate = true;
+      _updateStatus = null;
+    });
+    try {
+      _update = await checkForApkUpdate();
+      if (manual && _update == null) _updateStatus = 'You’re up to date.';
+    } catch (_) {
+      if (manual) _updateStatus = 'Could not check for updates. Try again.';
+    } finally {
+      if (mounted) setState(() => _checkingUpdate = false);
+    }
+  }
+
+  Future<void> _downloadUpdate(ApkUpdate update) async {
+    try {
+      await openApkUpdate(update);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not open the APK download.')),
       );
     }
   }
@@ -613,6 +657,15 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (_update case final ApkUpdate update)
+          Card(
+            child: ListTile(
+              leading: const StrideIcon(Icons.system_update_outlined),
+              title: Text('Update v${update.version} available'),
+              trailing: const Icon(Icons.download_outlined),
+              onTap: () => _downloadUpdate(update),
+            ),
+          ),
         _homeTeam(),
         const SizedBox(height: 14),
         Card(
@@ -728,6 +781,16 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => setState(() => _screen = 5),
               ),
+              if (!_debug) ...[
+                const Divider(height: 1, indent: 16, endIndent: 16),
+                ListTile(
+                  leading: const StrideIcon(Icons.leaderboard_outlined),
+                  title: const Text('Leaderboard'),
+                  subtitle: const Text('Lifetime steps and best Uma'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: _busy ? null : _openLeaderboard,
+                ),
+              ],
             ],
           ),
         ),
@@ -736,6 +799,32 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
   }
 
   int _stock(Crop crop) => _gardenStock[crop] ?? 0;
+
+  void _openLeaderboard() {
+    final ranked =
+        [
+          for (final entry in _owned.entries)
+            (
+              name: umaById(entry.key).name,
+              level: entry.value['level'] as int,
+              power: power([
+                for (final stat in statKeys) entry.value[stat] as int,
+              ]),
+            ),
+        ]..sort((a, b) {
+          final byPower = b.power.compareTo(a.power);
+          return byPower == 0 ? b.level.compareTo(a.level) : byPower;
+        });
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => LeaderboardScreen(
+          store: _store!,
+          steps: _player['lifetime'] as int,
+          bestUma: ranked.first,
+        ),
+      ),
+    );
+  }
 
   Widget _garden() {
     return GardenPanel(
@@ -1133,6 +1222,32 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
   Widget _settings() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      if (defaultTargetPlatform == TargetPlatform.android)
+        Card(
+          child: ListTile(
+            leading: const StrideIcon(Icons.system_update_outlined),
+            title: Text(
+              _update == null
+                  ? 'Check for updates'
+                  : 'Download v${_update!.version}',
+            ),
+            subtitle: Text(
+              _updateStatus ??
+                  (_checkingUpdate
+                      ? 'Checking GitHub Releases…'
+                      : 'GitHub Releases'),
+            ),
+            onTap: _checkingUpdate
+                ? null
+                : () {
+                    if (_update case final ApkUpdate update) {
+                      _downloadUpdate(update);
+                    } else {
+                      _checkForUpdate(manual: true);
+                    }
+                  },
+          ),
+        ),
       if (!_debug)
         Card(
           child: ListTile(

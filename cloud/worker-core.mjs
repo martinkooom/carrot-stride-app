@@ -101,6 +101,46 @@ async function onlineRace(request, db, action) {
     ? state(current, 'guest') : error('This race already has two players.', 409);
 }
 
+const leaderboardName = value =>
+  typeof value === 'string' && /^[\p{L}\p{M}0-9 .’'-]{1,32}$/u.test(value) && value.trim();
+const boundedInteger = (value, min, max) => Number.isSafeInteger(value) && value >= min && value <= max;
+
+async function leaderboard(request, db) {
+  if (request.method === 'GET') {
+    const sort = new URL(request.url).searchParams.get('sort');
+    const columns = 'nickname, lifetime_steps, uma_name, uma_level, uma_power';
+    const statements = sort === 'power'
+      ? 'uma_power DESC, updated_at, player_key'
+      : 'lifetime_steps DESC, updated_at, player_key';
+    const {results} = await db.prepare(`SELECT ${columns} FROM leaderboard ORDER BY ${statements} LIMIT 50`).all();
+    return json({entries: results});
+  }
+  if (!['PUT', 'DELETE'].includes(request.method)) return error('Method not allowed.', 405);
+  const token = await bearerHash(request);
+  if (!token) return error('Leaderboard access token required.', 401);
+  if (request.method === 'DELETE') {
+    await db.prepare('DELETE FROM leaderboard WHERE player_key = ?').bind(token).run();
+    return json({ok: true});
+  }
+  const entry = await body(request);
+  if (!entry || !leaderboardName(entry.nickname) || !leaderboardName(entry.uma_name) ||
+      !boundedInteger(entry.lifetime_steps, 0, 2000000000) ||
+      !boundedInteger(entry.uma_level, 1, 10000000) ||
+      !boundedInteger(entry.uma_power, 0, 5000)) {
+    return error('Use a nickname of up to 32 letters, numbers, spaces, or name punctuation.', 400);
+  }
+  await db.prepare(`
+    INSERT INTO leaderboard (player_key, nickname, lifetime_steps, uma_name, uma_level, uma_power, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(player_key) DO UPDATE SET nickname=excluded.nickname,
+      lifetime_steps=excluded.lifetime_steps, uma_name=excluded.uma_name,
+      uma_level=excluded.uma_level, uma_power=excluded.uma_power,
+      updated_at=excluded.updated_at
+  `).bind(token, entry.nickname.trim(), entry.lifetime_steps, entry.uma_name.trim(),
+    entry.uma_level, entry.uma_power, now()).run();
+  return json({ok: true});
+}
+
 async function download(request, assets, apk) {
   const headers = {
     'content-type': 'application/vnd.android.package-archive',
@@ -139,6 +179,7 @@ export function createWorker(releases) {
       const action = /^\/api\/races\/(create|join|status)$/.exec(pathname);
       try {
         if (action && request.method === 'POST') return await onlineRace(request, env.RACES, action[1]);
+        if (pathname === '/api/leaderboard') return await leaderboard(request, env.RACES);
         const apk = apks.get(pathname);
         if (apk && ['HEAD', 'GET'].includes(request.method)) {
           return await download(request, env.ASSETS, apk);
