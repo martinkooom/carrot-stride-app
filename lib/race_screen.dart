@@ -39,8 +39,8 @@ class RaceMenu extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         StrideBanner(
-          title: '$remaining of $dailyRaceLimit entries left',
-          caption: 'Daily races',
+          title: '$remaining of $dailyRaceLimit left',
+          caption: 'Daily entries',
           icon: Icons.flag_outlined,
           accent: strideAmber,
           footer: Column(
@@ -68,7 +68,7 @@ class RaceMenu extends StatelessWidget {
           initialValue: food,
           isExpanded: true,
           hint: const Text('No food'),
-          decoration: const InputDecoration(labelText: 'Boost for next entry'),
+          decoration: const InputDecoration(labelText: 'Food for next race'),
           items: [
             const DropdownMenuItem<Crop>(value: null, child: Text('No food')),
             for (final entry in foodStock.entries)
@@ -82,6 +82,8 @@ class RaceMenu extends StatelessWidget {
           onChanged: busy || remaining <= 0 ? null : onFood,
         ),
         const SizedBox(height: 14),
+        Text('Choose an event', style: theme.textTheme.titleMedium),
+        const SizedBox(height: 8),
         for (final tier in RaceTier.values)
           Card(
             child: Padding(
@@ -117,14 +119,33 @@ class RaceMenu extends StatelessWidget {
                         : '3 heats · Win all 3 · ${tier.recommendedPower} suggested power',
                   ),
                   const SizedBox(height: 8),
-                  for (final course in tier.courses)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 6),
-                      child: _AptitudeSummary(
-                        fit: RaceAptitude.forCourse(aptitudes, course.meters),
-                        course: tier.courses.length > 1 ? course : null,
+                  if (tier.courses.length == 1)
+                    _AptitudeSummary(
+                      fit: RaceAptitude.forCourse(
+                        aptitudes,
+                        tier.courses.single.meters,
                       ),
+                    )
+                  else
+                    ExpansionTile(
+                      tilePadding: EdgeInsets.zero,
+                      expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                      title: const Text('Aptitudes by heat'),
+                      children: [
+                        for (final course in tier.courses)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: _AptitudeSummary(
+                              fit: RaceAptitude.forCourse(
+                                aptitudes,
+                                course.meters,
+                              ),
+                              course: course,
+                            ),
+                          ),
+                      ],
                     ),
+                  const SizedBox(height: 8),
                   Text(
                     'Win reward · ${raceRewardLabel(advertisedReward(tier))}',
                     style: theme.textTheme.bodyMedium?.copyWith(
@@ -149,17 +170,22 @@ class RaceMenu extends StatelessWidget {
               ),
             ),
           ),
-        if (attempts.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          Text('Today’s results', style: theme.textTheme.titleLarge),
-          for (final attempt in attempts)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.flag_outlined),
-              title: Text(attempt.tier.label),
-              subtitle: Text('${attempt.umaName} · Finished ${attempt.places}'),
+        if (attempts.isNotEmpty)
+          Card(
+            child: ExpansionTile(
+              title: Text('Today’s results (${attempts.length})'),
+              children: [
+                for (final attempt in attempts)
+                  ListTile(
+                    leading: const Icon(Icons.flag_outlined),
+                    title: Text(attempt.tier.label),
+                    subtitle: Text(
+                      '${attempt.umaName} · Finished ${attempt.places}',
+                    ),
+                  ),
+              ],
             ),
-        ],
+          ),
       ],
     );
   }

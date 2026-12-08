@@ -24,7 +24,7 @@ class GameStore {
         await getDatabasesPath(),
         debug ? 'stride-debug.db' : 'stride.db',
       ),
-      version: 9,
+      version: 10,
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) await _migrateGateSave(db);
         if (oldVersion < 3) {
@@ -139,24 +139,47 @@ class GameStore {
             [gateInterval, _previousGateInterval],
           );
         }
+        if (oldVersion < 10) await _grantStarterTeam(db);
       },
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: (db, version) async {
         for (final statement in schema.split(';').map((s) => s.trim())) {
           if (statement.isNotEmpty) await db.execute(statement);
         }
-        await db.insert('Uma', catalog.first.initialRow());
+        await db.insert('Uma', umaById(starterTeam.first).initialRow());
         await db.insert('Player', {
           'id': 1,
-          'active': catalog.first.id,
+          'active': starterTeam.first,
           'created_day': dayKey(DateTime.now()),
         });
+        await _grantStarterTeam(db);
       },
     );
     return GameStore(db, Random.secure());
   }
 
   Future<void> close() => db.close();
+
+  static Future<void> _grantStarterTeam(DatabaseExecutor db) async {
+    final owned = {
+      for (final row in await db.query('Uma', columns: ['id']))
+        row['id'] as String,
+    };
+    final missing = starterTeam.where((id) => !owned.contains(id)).toList();
+    if (missing.isEmpty) return;
+    for (final id in missing) {
+      await db.insert('Uma', umaById(id).initialRow());
+    }
+    final player = (await db.query('Player', where: 'id = 1')).single;
+    final empty = teamSlots.skip(1).where((slot) => player[slot] == null);
+    final bench = <String, String>{};
+    for (final (index, slot) in empty.indexed) {
+      if (index >= missing.length) break;
+      bench[slot] = missing[index];
+    }
+    if (bench.isNotEmpty) await db.update('Player', bench, where: 'id = 1');
+  }
+
   Future<Map<int, int>> stepsInMonth(DateTime month) async {
     final start = DateTime(month.year, month.month);
     final next = DateTime(month.year, month.month + 1);
@@ -224,7 +247,7 @@ class GameStore {
     final eligible = min<int>(total, 30000) - min<int>(steps, 30000);
     final events = <LevelEvent>[];
     var levels = 0;
-    for (final slot in ['active', 'bench1', 'bench2']) {
+    for (final slot in teamSlots) {
       final id = playerRow[slot] as String?;
       if (id == null) continue;
       final active = slot == 'active';
@@ -346,16 +369,9 @@ class GameStore {
         .where((uma) => !uma.retired && !owned.contains(uma.id))
         .toList();
     if (locked.isEmpty) throw StateError('Your stable is complete.');
-    final starter = nextStarterRecruit(owned);
-    final uma = starter ?? chooseUnlock(locked, rng);
+    final uma = chooseUnlock(locked, rng);
     await tx.insert('Uma', uma.initialRow());
-    await tx.update('Player', {
-      'gates': gates - 1,
-      if (starter != null && row['bench1'] == null)
-        'bench1': uma.id
-      else if (starter != null && row['bench2'] == null)
-        'bench2': uma.id,
-    });
+    await tx.update('Player', {'gates': gates - 1});
     await tx.insert('GachaHistory', {
       'pulled_at': now.toUtc().toIso8601String(),
       'banner': 'gate',
@@ -568,19 +584,29 @@ class GameStore {
         }
       });
 
-  Future<void> feedTrainingFood(String id, Crop crop) =>
-      db.transaction((tx) async {
-        if (!crop.isTrainingFood) throw ArgumentError.value(crop);
-        final updated = await tx.update(
-          'Uma',
-          {'carrot_quarters': crop.trainingXpFor(id) * 4},
-          where: 'id = ? AND carrot_quarters = 0',
-          whereArgs: [id],
-        );
-        if (updated != 1)
-          throw StateError('This Uma already has a training boost.');
-        await _spendCrop(tx, crop);
-      });
+  Future<void> feedTrainingFood(Crop crop) => db.transaction((tx) async {
+    if (!crop.isTrainingFood) throw ArgumentError.value(crop);
+    final ids = equippedUmaIds(await player(tx));
+    var improved = false;
+    for (final id in ids) {
+      final owned = (await tx.query(
+        'Uma',
+        where: 'id = ?',
+        whereArgs: [id],
+      )).single;
+      final current = owned['carrot_quarters'] as int;
+      final boost = crop.sharedBoostQuarters(id, current);
+      if (boost == current) continue;
+      improved = true;
+      await tx.update(
+        'Uma',
+        {'carrot_quarters': boost},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+    }
+    if (improved) await _spendCrop(tx, crop);
+  });
 
   Future<void> reserveOnlineApple(String reservation) =>
       db.transaction((tx) async {

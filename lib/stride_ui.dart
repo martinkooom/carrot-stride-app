@@ -10,6 +10,30 @@ const strideLine = Color(0xff30443d);
 const strideText = Color(0xfff0f7ef);
 const strideMuted = Color(0xffaebfb7);
 
+class StrideTabs<T> extends StatelessWidget {
+  const StrideTabs({
+    super.key,
+    required this.options,
+    required this.selected,
+    required this.onChanged,
+  });
+
+  final Map<T, String> options;
+  final T selected;
+  final ValueChanged<T> onChanged;
+
+  @override
+  Widget build(BuildContext context) => SegmentedButton<T>(
+    showSelectedIcon: false,
+    selected: {selected},
+    onSelectionChanged: (values) => onChanged(values.single),
+    segments: [
+      for (final option in options.entries)
+        ButtonSegment(value: option.key, label: Text(option.value)),
+    ],
+  );
+}
+
 ThemeData strideTheme() {
   final scheme =
       ColorScheme.fromSeed(

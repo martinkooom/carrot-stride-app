@@ -46,6 +46,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
   Crop? _raceFood;
   int _streak = 0, _screen = 0;
   String _homeSlot = 'active';
+  bool _collectionTab = false, _showLocked = false, _friendTab = false;
   bool _debug = false, _busy = false;
   String? _error;
   DateTime _now = DateTime.now();
@@ -263,7 +264,8 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
         )
       : StridePill(rarity.name.toUpperCase(), color: _rarityColor(rarity));
 
-  void _details(Uma uma) {
+  void _details(Uma uma, {bool training = false}) {
+    var section = training ? 'training' : 'overview';
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (context) => StatefulBuilder(
@@ -293,109 +295,125 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
               for (var i = 0; i < statKeys.length; i++)
                 current?[statKeys[i]] as int? ?? uma.base[i],
             ];
+            final skill = umaSkills[uma.id];
             return Scaffold(
               appBar: AppBar(title: Text(uma.name)),
               body: ListView(
                 padding: const EdgeInsets.all(24),
                 children: [
                   if (uma.artAsset case final String art) ...[
-                    Center(child: _UmaArt(art, width: 140, height: 210)),
-                    const SizedBox(height: 16),
-                  ],
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: _rarityBadge(uma.rarity),
-                  ),
-                  Text(
-                    current == null
-                        ? 'Unowned · Base stats'
-                        : 'Level ${current['level']}',
-                  ),
-                  Text('Power ${power(stats)} · Rank ${rank(power(stats))}'),
-                  const SizedBox(height: 12),
-                  Text(
-                    'Race aptitudes',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const Text(
-                    'Higher Turf and matching distance grades improve daily race performance.',
-                  ),
-                  if (current != null) ...[
-                    Text(
-                      '$marks of ${aptitudeMilestones.length} upgrade marks available',
-                    ),
-                    if (earned < aptitudeMilestones.length)
-                      Text(
-                        'Next mark at level ${aptitudeMilestones[earned].level} and '
-                        '${strideNumber(aptitudeMilestones[earned].steps)} career steps',
-                      ),
+                    Center(child: _UmaArt(art, width: 96, height: 144)),
+                    const SizedBox(height: 8),
                   ],
                   Wrap(
                     spacing: 6,
                     runSpacing: 4,
                     children: [
-                      for (final (index, aptitude) in Aptitude.values.indexed)
-                        if (current != null &&
-                            marks > 0 &&
-                            canRaiseAptitude(grades, aptitude))
-                          ActionChip(
-                            label: Text(
-                              '${aptitude.label} ${grades[index].label} → ${AptitudeGrade.values[grades[index].index + 1].label}',
-                            ),
-                            onPressed: () async {
-                              await _run(
-                                () => _store!.upgradeAptitude(uma.id, aptitude),
-                              );
-                              if (context.mounted) update(() {});
-                            },
-                          )
-                        else
-                          StridePill(
-                            '${aptitude.label} ${grades[index].label}',
-                          ),
-                    ],
-                  ),
-                  ExpansionTile(
-                    tilePadding: EdgeInsets.zero,
-                    expandedCrossAxisAlignment: CrossAxisAlignment.start,
-                    title: const Text('How aptitude upgrades work'),
-                    children: [
-                      const Text(
-                        'Grades go from G to A. Spend one upgrade mark to raise a grade by one letter. '
-                        'When a mark is available, tap a grade with an arrow to upgrade it.',
+                      _rarityBadge(uma.rarity),
+                      StridePill(
+                        current == null
+                            ? 'Unowned'
+                            : 'Level ${current['level']}',
                       ),
-                      const SizedBox(height: 8),
-                      const Text(
-                        'Each Uma earns four marks by reaching both the required level and career step total. '
-                        'Active Umas earn one career step per step walked. Benched Umas earn half.',
-                      ),
-                      const SizedBox(height: 8),
-                      for (final goal in aptitudeMilestones)
-                        Text(
-                          'Level ${goal.level} · ${strideNumber(goal.steps)} career steps',
-                        ),
-                      const SizedBox(height: 8),
-                      const Text(
-                        'Only one distance can reach A. Turf can also reach A and applies to all daily races.',
+                      StridePill(
+                        'Power ${power(stats)} · Rank ${rank(power(stats))}',
                       ),
                     ],
                   ),
-                  if (umaSkills[uma.id] case final skill?) ...[
-                    const SizedBox(height: 12),
+                  const SizedBox(height: 12),
+                  StrideTabs(
+                    options: {
+                      'overview': 'Overview',
+                      if (current != null) 'training': 'Training',
+                      'aptitudes': 'Aptitudes',
+                    },
+                    selected: section,
+                    onChanged: (value) => update(() => section = value),
+                  ),
+                  const SizedBox(height: 12),
+                  if (section == 'aptitudes') ...[
                     Text(
-                      skill.name,
+                      'Race aptitudes',
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
-                    Text(skill.description),
-                    Text(
-                      bondLevel(current?['bond_steps'] as int? ?? 0) >=
-                              skillBondLevel
-                          ? 'Unlocked · Daily races'
-                          : 'Unlock at Bond $skillBondLevel',
+                    const Text(
+                      'Higher Turf and matching distance grades improve daily race performance.',
+                    ),
+                    if (current != null) ...[
+                      Text(
+                        '$marks of ${aptitudeMilestones.length} upgrade marks available',
+                      ),
+                      if (earned < aptitudeMilestones.length)
+                        Text(
+                          'Next mark at level ${aptitudeMilestones[earned].level} and '
+                          '${strideNumber(aptitudeMilestones[earned].steps)} career steps',
+                        ),
+                    ],
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        for (final (index, aptitude) in Aptitude.values.indexed)
+                          if (current != null &&
+                              marks > 0 &&
+                              canRaiseAptitude(grades, aptitude))
+                            ActionChip(
+                              label: Text(
+                                '${aptitude.label} ${grades[index].label} → ${AptitudeGrade.values[grades[index].index + 1].label}',
+                              ),
+                              onPressed: () async {
+                                await _run(
+                                  () =>
+                                      _store!.upgradeAptitude(uma.id, aptitude),
+                                );
+                                if (context.mounted) update(() {});
+                              },
+                            )
+                          else
+                            StridePill(
+                              '${aptitude.label} ${grades[index].label}',
+                            ),
+                      ],
+                    ),
+                    ExpansionTile(
+                      tilePadding: EdgeInsets.zero,
+                      expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                      title: const Text('How aptitude upgrades work'),
+                      children: [
+                        const Text(
+                          'Grades go from G to A. Spend one upgrade mark to raise a grade by one letter. '
+                          'When a mark is available, tap a grade with an arrow to upgrade it.',
+                        ),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Each Uma earns four marks by reaching both the required level and career step total. '
+                          'Active Umas earn one career step per step walked. Benched Umas earn half.',
+                        ),
+                        const SizedBox(height: 8),
+                        for (final goal in aptitudeMilestones)
+                          Text(
+                            'Level ${goal.level} · ${strideNumber(goal.steps)} career steps',
+                          ),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Only one distance can reach A. Turf can also reach A and applies to all daily races.',
+                        ),
+                      ],
                     ),
                   ],
-                  if (current != null && selectedFocus != null) ...[
-                    const SizedBox(height: 12),
+                  if (section == 'overview' && skill != null)
+                    Card(
+                      child: ListTile(
+                        leading: const StrideIcon(Icons.auto_awesome_outlined),
+                        title: Text(skill.name),
+                        subtitle: Text(
+                          '${skill.description}\n${bondLevel(current?['bond_steps'] as int? ?? 0) >= skillBondLevel ? 'Unlocked · Daily races' : 'Unlock at Bond $skillBondLevel'}',
+                        ),
+                      ),
+                    ),
+                  if (section == 'training' &&
+                      current != null &&
+                      selectedFocus != null) ...[
                     DropdownButtonFormField<TrainingFocus>(
                       isExpanded: true,
                       key: ValueKey((
@@ -451,6 +469,8 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
                     ),
                     const SizedBox(height: 12),
                     BondGauge(steps: current['bond_steps'] as int),
+                  ],
+                  if (section == 'overview' && current != null) ...[
                     const SizedBox(height: 12),
                     FilledButton.tonalIcon(
                       icon: const Icon(Icons.emoji_events_outlined),
@@ -470,13 +490,14 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
                       },
                     ),
                   ],
-                  for (var i = 0; i < statKeys.length; i++) ...[
-                    const SizedBox(height: 18),
-                    Text(
-                      '${statKeys[i].toUpperCase()}  ${stats[i]} / ${uma.statCap}',
-                    ),
-                    LinearProgressIndicator(value: stats[i] / uma.statCap),
-                  ],
+                  if (section == 'overview')
+                    for (var i = 0; i < statKeys.length; i++) ...[
+                      const SizedBox(height: 18),
+                      Text(
+                        '${statKeys[i].toUpperCase()}  ${stats[i]} / ${uma.statCap}',
+                      ),
+                      LinearProgressIndicator(value: stats[i] / uma.statCap),
+                    ],
                 ],
               ),
             );
@@ -488,7 +509,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
 
   Widget _homeTeam() {
     final slots = [
-      for (final slot in ['active', 'bench1', 'bench2'])
+      for (final slot in teamSlots)
         if (_player[slot] is String) slot,
     ];
     final selected = slots.contains(_homeSlot) ? _homeSlot : 'active';
@@ -504,21 +525,17 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (slots.length > 1) ...[
-          Wrap(
-            spacing: 6,
-            runSpacing: 4,
-            children: [
+          StrideTabs(
+            selected: selected,
+            onChanged: (slot) => setState(() => _homeSlot = slot),
+            options: {
               for (final slot in slots)
-                ChoiceChip(
-                  label: Text(switch (slot) {
-                    'active' => 'Active',
-                    'bench1' => 'Bench 1',
-                    _ => 'Bench 2',
-                  }),
-                  selected: selected == slot,
-                  onSelected: (_) => setState(() => _homeSlot = slot),
-                ),
-            ],
+                slot: switch (slot) {
+                  'active' => 'Active',
+                  'bench1' => 'Bench 1',
+                  _ => 'Bench 2',
+                },
+            },
           ),
           const SizedBox(height: 8),
         ],
@@ -542,7 +559,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
             title: uma.name,
             caption: selected == 'active'
                 ? 'Active Uma · 100% XP'
-                : 'Benched Uma · 25% XP',
+                : 'Benched Uma · 50% XP',
             illustrated: uma.artAsset == null,
             characterArt: uma.artAsset,
             accent: strideAmber,
@@ -578,7 +595,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
                   ),
                 const SizedBox(height: 8),
                 FilledButton.tonal(
-                  onPressed: () => _details(uma),
+                  onPressed: () => _details(uma, training: true),
                   child: const Text('Stats & training'),
                 ),
               ],
@@ -674,38 +691,44 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
           ),
         ),
         Card(
-          child: ListTile(
-            leading: const StrideIcon(Icons.calendar_month_outlined),
-            title: const Text('Step calendar'),
-            subtitle: const Text('Daily totals by month'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => StepCalendar(
-                  today: DateTime.now(),
-                  started: DateTime.parse(_player['created_day'] as String),
-                  readMonth: _store!.stepsInMonth,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const StrideIcon(Icons.calendar_month_outlined),
+                title: const Text('Step calendar'),
+                subtitle: const Text('Daily totals by month'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => StepCalendar(
+                      today: DateTime.now(),
+                      started: DateTime.parse(_player['created_day'] as String),
+                      readMonth: _store!.stepsInMonth,
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
-        ),
-        Card(
-          child: ListTile(
-            leading: const StrideIcon(Icons.flag_outlined, color: strideAmber),
-            title: const Text('Daily races'),
-            subtitle: Text('$entries of $dailyRaceLimit entries left'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => setState(() => _screen = 1),
-          ),
-        ),
-        Card(
-          child: ListTile(
-            leading: const StrideIcon(Icons.checklist),
-            title: const Text('Missions'),
-            subtitle: Text('$_streak-day walking streak'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => setState(() => _screen = 5),
+              const Divider(height: 1, indent: 16, endIndent: 16),
+              ListTile(
+                leading: const StrideIcon(
+                  Icons.flag_outlined,
+                  color: strideAmber,
+                ),
+                title: const Text('Daily races'),
+                subtitle: Text('$entries of $dailyRaceLimit entries left'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => setState(() => _screen = 1),
+              ),
+              const Divider(height: 1, indent: 16, endIndent: 16),
+              ListTile(
+                leading: const StrideIcon(Icons.checklist),
+                title: const Text('Missions'),
+                subtitle: Text('$_streak-day walking streak'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => setState(() => _screen = 5),
+              ),
+            ],
           ),
         ),
       ],
@@ -715,20 +738,21 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
   int _stock(Crop crop) => _gardenStock[crop] ?? 0;
 
   Widget _garden() {
-    final id = _player['active'] as String;
     return GardenPanel(
       stock: _gardenStock,
       plants: _gardenPlants,
-      umaName: umaById(id).name,
+      teamBoosts: {
+        for (final id in equippedUmaIds(_player))
+          id: _owned[id]!['carrot_quarters'] as int,
+      },
       stepsToFind:
           walkingFindInterval -
           (_player['lifetime'] as int) % walkingFindInterval,
-      carrotQuarters: _owned[id]!['carrot_quarters'] as int,
       busy: _busy,
       onPlant: (slot, crop) =>
           _run(() => _store!.plant(slot, crop, DateTime.now())),
       onHarvest: (plant) => _run(() => _store!.harvest(plant, DateTime.now())),
-      onFeed: (crop) => _run(() => _store!.feedTrainingFood(id, crop)),
+      onFeed: (crop) => _run(() => _store!.feedTrainingFood(crop)),
     );
   }
 
@@ -738,59 +762,87 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        FilledButton.icon(
-          onPressed: _busy || _debug
-              ? null
-              : () async {
-                  await Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) =>
-                          OnlineRaceScreen(umaName: uma.name, store: _store!),
-                    ),
-                  );
-                  if (mounted) await _run(() async {});
-                },
-          icon: const Icon(Icons.people_outline),
-          label: const Text('Race a friend'),
+        StrideTabs(
+          options: const {false: 'Daily races', true: 'Race a friend'},
+          selected: _friendTab,
+          onChanged: (value) => setState(() => _friendTab = value),
         ),
-        const SizedBox(height: 10),
-        RaceMenu(
-          umaName: uma.name,
-          aptitudes: aptitudeGrades(
-            uma.id,
-            owned['aptitude_grades'] as String?,
+        const SizedBox(height: 12),
+        if (_friendTab)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(uma.name, style: Theme.of(context).textTheme.titleLarge),
+                  const SizedBox(height: 4),
+                  Text(
+                    _debug
+                        ? 'Switch to your main save to race online.'
+                        : 'Create an invite or enter a code from a friend.',
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton.icon(
+                    onPressed: _busy || _debug
+                        ? null
+                        : () async {
+                            await Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => OnlineRaceScreen(
+                                  umaName: uma.name,
+                                  store: _store!,
+                                ),
+                              ),
+                            );
+                            if (mounted) await _run(() async {});
+                          },
+                    icon: const Icon(Icons.people_outline),
+                    label: const Text('Open friend races'),
+                  ),
+                ],
+              ),
+            ),
+          )
+        else
+          RaceMenu(
+            umaName: uma.name,
+            aptitudes: aptitudeGrades(
+              uma.id,
+              owned['aptitude_grades'] as String?,
+            ),
+            power: power([for (final stat in statKeys) owned[stat] as int]),
+            attempts: [
+              for (final attempt in _raceAttempts)
+                (
+                  tier: RaceTier.values.byName(attempt['tier'] as String),
+                  umaName: umaById(attempt['uma_id'] as String).name,
+                  places: (attempt['places'] as String).replaceAll(',', ' → '),
+                ),
+            ],
+            busy: _busy,
+            food: _raceFood,
+            foodStock: {
+              for (final crop in Crop.values)
+                if (!crop.isTrainingFood && _stock(crop) > 0)
+                  crop: _stock(crop),
+            },
+            onFood: (crop) => setState(() => _raceFood = crop),
+            onEnter: (tier) => _run(() async {
+              final result = await _store!.enterRace(
+                tier,
+                DateTime.now(),
+                food: _raceFood,
+              );
+              _raceFood = null;
+              if (!mounted) return;
+              await Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => RaceReplay(result: result),
+                ),
+              );
+            }),
           ),
-          power: power([for (final stat in statKeys) owned[stat] as int]),
-          attempts: [
-            for (final attempt in _raceAttempts)
-              (
-                tier: RaceTier.values.byName(attempt['tier'] as String),
-                umaName: umaById(attempt['uma_id'] as String).name,
-                places: (attempt['places'] as String).replaceAll(',', ' → '),
-              ),
-          ],
-          busy: _busy,
-          food: _raceFood,
-          foodStock: {
-            for (final crop in Crop.values)
-              if (!crop.isTrainingFood && _stock(crop) > 0) crop: _stock(crop),
-          },
-          onFood: (crop) => setState(() => _raceFood = crop),
-          onEnter: (tier) => _run(() async {
-            final result = await _store!.enterRace(
-              tier,
-              DateTime.now(),
-              food: _raceFood,
-            );
-            _raceFood = null;
-            if (!mounted) return;
-            await Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => RaceReplay(result: result),
-              ),
-            );
-          }),
-        ),
       ],
     );
   }
@@ -798,12 +850,13 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
   Widget _stable() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Text('Team', style: Theme.of(context).textTheme.titleLarge),
+      StrideTabs(
+        options: const {false: 'Team', true: 'Collection'},
+        selected: _collectionTab,
+        onChanged: (value) => setState(() => _collectionTab = value),
+      ),
       const SizedBox(height: 12),
-      _team(),
-      const SizedBox(height: 10),
-      Text('Collection', style: Theme.of(context).textTheme.titleLarge),
-      _collection(),
+      if (_collectionTab) _collection() else _team(),
     ],
   );
 
@@ -818,48 +871,61 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
 
   Widget _team() => Column(
     children: [
-      for (final slot in ['active', 'bench1', 'bench2'])
-        Padding(
-          padding: const EdgeInsets.only(bottom: 16),
-          child: DropdownButtonFormField<String>(
-            isExpanded: true,
-            key: ValueKey('$slot-${_player[slot]}'),
-            initialValue: _player[slot] as String? ?? '',
-            decoration: InputDecoration(
-              labelText: switch (slot) {
-                'active' => 'Active · 100% XP',
-                'bench1' => 'Bench 1 · 25% XP',
-                _ => 'Bench 2 · 25% XP',
-              },
-            ),
-            items: [
-              if (slot != 'active')
-                const DropdownMenuItem(value: '', child: Text('Empty')),
-              for (final id in _owned.keys)
-                if (slot == 'active' || id != _player['active'])
-                  DropdownMenuItem(
-                    value: id,
-                    child: Row(
-                      children: [
-                        Expanded(
+      for (final (index, slot) in teamSlots.indexed)
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        index == 0 ? 'Active Uma' : 'Bench $index',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
+                    StridePill(index == 0 ? '100% XP' : '50% XP'),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  isExpanded: true,
+                  key: ValueKey('$slot-${_player[slot]}'),
+                  initialValue: _player[slot] as String? ?? '',
+                  decoration: const InputDecoration(labelText: 'Equipped Uma'),
+                  items: [
+                    if (index != 0)
+                      const DropdownMenuItem(value: '', child: Text('Empty')),
+                    for (final id in _owned.keys)
+                      if (index == 0 || id != _player['active'])
+                        DropdownMenuItem(
+                          value: id,
                           child: Text(
                             umaById(id).name,
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        _rarityBadge(umaById(id).rarity),
-                      ],
+                  ],
+                  onChanged: _busy
+                      ? null
+                      : (id) => _run(() async {
+                          if (!_debug && _player['health_connected'] == 1)
+                            await _sync();
+                          await _store!.assign(slot, id == '' ? null : id);
+                        }),
+                ),
+                if (_player[slot] case final String id)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: () => _details(umaById(id), training: true),
+                      child: const Text('Stats & training'),
                     ),
                   ),
-            ],
-            onChanged: _busy
-                ? null
-                : (id) => _run(() async {
-                    if (!_debug && _player['health_connected'] == 1)
-                      await _sync();
-                    await _store!.assign(slot, id == '' ? null : id);
-                  }),
+              ],
+            ),
           ),
         ),
     ],
@@ -867,185 +933,243 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
 
   Widget _recruit() {
     final gates = _player['gates'] as int;
-    final starter = nextStarterRecruit(_owned.keys);
     final lifetime = _player['lifetime'] as int;
     final remaining = gateInterval - lifetime % gateInterval;
     final locked = catalog
         .where((uma) => !uma.retired && !_owned.containsKey(uma.id))
         .length;
+    return StrideBanner(
+      title: '$gates ${gates == 1 ? 'gate' : 'gates'} available',
+      caption: 'Recruitment',
+      icon: Icons.door_front_door_outlined,
+      accent: strideAmber,
+      footer: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (locked == 0)
+            const Text('Your stable is complete.')
+          else ...[
+            Text('$locked Umas left to recruit'),
+            const SizedBox(height: 12),
+            Text('${strideNumber(remaining)} steps to the next gate'),
+            const SizedBox(height: 8),
+            LinearProgressIndicator(
+              value: (lifetime % gateInterval) / gateInterval,
+            ),
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: _busy || gates == 0 ? null : _openGate,
+              icon: const Icon(Icons.key_outlined),
+              label: const Text('Open gate'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _collection() {
+    final available = catalog.where(
+      (uma) => !uma.retired || _owned.containsKey(uma.id),
+    );
+    final entries = available
+        .where((uma) => _owned.containsKey(uma.id) != _showLocked)
+        .toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        StrideBanner(
-          title: '$gates ${gates == 1 ? 'gate' : 'gates'} available',
-          caption: 'Recruitment',
-          icon: Icons.door_front_door_outlined,
-          accent: strideAmber,
-          footer: Text(
-            starter != null
-                ? 'Next guaranteed recruit · ${starter.name}'
-                : locked == 0
-                ? 'Your stable is complete.'
-                : '$locked Umas left to recruit',
-          ),
+        LinearProgressIndicator(value: _owned.length / available.length),
+        const SizedBox(height: 6),
+        Text('${_owned.length} of ${available.length} collected'),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          children: [
+            ChoiceChip(
+              label: const Text('Owned'),
+              selected: !_showLocked,
+              onSelected: (_) => setState(() => _showLocked = false),
+            ),
+            ChoiceChip(
+              label: const Text('Locked'),
+              selected: _showLocked,
+              onSelected: (_) => setState(() => _showLocked = true),
+            ),
+          ],
         ),
-        const SizedBox(height: 14),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(17),
+        const SizedBox(height: 8),
+        if (entries.isEmpty)
+          const Text('Your collection is complete.')
+        else
+          Card(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  'Next gate',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  '${strideNumber(remaining)} steps to go',
-                  style: const TextStyle(color: strideMuted),
-                ),
-                const SizedBox(height: 11),
-                LinearProgressIndicator(
-                  value: (lifetime % gateInterval) / gateInterval,
-                ),
-                const SizedBox(height: 16),
-                FilledButton.icon(
-                  onPressed: _busy || gates == 0 || locked == 0
-                      ? null
-                      : _openGate,
-                  icon: const Icon(Icons.key_outlined),
-                  label: const Text('Open 1 gate'),
-                ),
+                for (final (index, uma) in entries.indexed) ...[
+                  if (index > 0)
+                    const Divider(height: 1, indent: 16, endIndent: 16),
+                  ListTile(
+                    leading: uma.artAsset != null
+                        ? _UmaArt(uma.artAsset!, width: 40, height: 48)
+                        : StrideIcon(
+                            _showLocked
+                                ? Icons.lock_outline
+                                : Icons.badge_outlined,
+                            color: _rarityColor(uma.rarity),
+                          ),
+                    title: Text(uma.name),
+                    subtitle: Text(
+                      _showLocked
+                          ? 'Locked'
+                          : 'Level ${_owned[uma.id]!['level']}',
+                    ),
+                    trailing: _rarityBadge(uma.rarity),
+                    onTap: () => _details(uma),
+                  ),
+                ],
               ],
             ),
           ),
-        ),
       ],
     );
   }
 
-  Widget _collection() => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Padding(
-        padding: const EdgeInsets.symmetric(vertical: 9),
-        child: Text(
-          '${_owned.length} of ${catalog.where((uma) => !uma.retired || _owned.containsKey(uma.id)).length} collected',
-          style: const TextStyle(color: strideMuted),
-        ),
-      ),
-      for (final uma in catalog.where(
-        (uma) => !uma.retired || _owned.containsKey(uma.id),
-      ))
-        Card(
-          child: ListTile(
-            leading: uma.artAsset != null
-                ? _UmaArt(uma.artAsset!, width: 40, height: 48)
-                : StrideIcon(
-                    _owned.containsKey(uma.id)
-                        ? Icons.badge_outlined
-                        : Icons.lock_outline,
-                    color: _rarityColor(uma.rarity),
-                  ),
-            title: Text(uma.name),
-            subtitle: Text(
-              _owned.containsKey(uma.id)
-                  ? 'Level ${_owned[uma.id]!['level']}'
-                  : 'Locked',
-            ),
-            trailing: _rarityBadge(uma.rarity),
-            onTap: () => _details(uma),
-          ),
-        ),
-    ],
-  );
-
-  Widget _missions() => Column(
-    children: [
-      ListTile(
-        title: Text('$_streak-day streak'),
-        subtitle: const Text('Reach 10,000 steps daily to keep your streak.'),
-      ),
+  Widget _missions() {
+    final theme = Theme.of(context);
+    final missions = [
       for (final mission in DailyMission.values)
-        Builder(
-          builder: (context) {
-            final progress = mission.progress(_day, _raceAttempts.length);
-            final claimed = _claimedMissions.contains(mission.name);
-            final complete = progress >= mission.goal;
-            return Card(
-              child: ListTile(
-                title: Text(mission.label),
-                subtitle: Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      LinearProgressIndicator(
-                        value: (progress / mission.goal).clamp(0, 1).toDouble(),
-                        semanticsLabel: mission.label,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        claimed
-                            ? 'Reward claimed'
-                            : '${strideNumber(progress.clamp(0, mission.goal))} / ${strideNumber(mission.goal)}',
-                      ),
-                      Text(mission.reward),
-                      if (complete && !claimed)
-                        FilledButton.tonal(
-                          onPressed: _busy
-                              ? null
-                              : () => _run(
-                                  () => _store!.claimMission(
-                                    mission,
-                                    DateTime.now(),
-                                  ),
-                                ),
-                          child: const Text('Claim reward'),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
+        (
+          mission: mission,
+          progress: mission.progress(_day, _raceAttempts.length),
+          claimed: _claimedMissions.contains(mission.name),
         ),
-    ],
-  );
+    ];
+    final ready = missions.where(
+      (row) => row.progress >= row.mission.goal && !row.claimed,
+    );
+    final ongoing = missions.where(
+      (row) => row.progress < row.mission.goal && !row.claimed,
+    );
+    final claimed = missions.where((row) => row.claimed);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        StrideBanner(
+          title: '$_streak-day streak',
+          caption: '${claimed.length} of ${missions.length} rewards claimed',
+          icon: Icons.local_fire_department_outlined,
+          footer: const Text('Walk 10,000 steps to keep your streak.'),
+        ),
+        for (final (title, rows) in [
+          ('Ready to claim', ready),
+          ('In progress', ongoing),
+          ('Claimed', claimed),
+        ])
+          if (rows.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text(title, style: theme.textTheme.titleMedium),
+            const SizedBox(height: 6),
+            Card(
+              child: Column(
+                children: [
+                  for (final (index, row) in rows.indexed) ...[
+                    if (index > 0)
+                      const Divider(height: 1, indent: 16, endIndent: 16),
+                    ListTile(
+                      title: Text(row.mission.label),
+                      subtitle: Padding(
+                        padding: const EdgeInsets.only(top: 4, bottom: 4),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(row.mission.reward),
+                            if (!row.claimed &&
+                                row.progress < row.mission.goal) ...[
+                              const SizedBox(height: 6),
+                              LinearProgressIndicator(
+                                value: row.progress / row.mission.goal,
+                                semanticsLabel: row.mission.label,
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                '${strideNumber(row.progress)} / ${strideNumber(row.mission.goal)}',
+                              ),
+                            ],
+                            if (!row.claimed &&
+                                row.progress >= row.mission.goal)
+                              FilledButton.tonal(
+                                onPressed: _busy
+                                    ? null
+                                    : () => _run(
+                                        () => _store!.claimMission(
+                                          row.mission,
+                                          DateTime.now(),
+                                        ),
+                                      ),
+                                child: Text(
+                                  'Claim ${row.mission.label.toLowerCase()} reward',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      trailing: row.claimed
+                          ? const Icon(
+                              Icons.check_circle_outline,
+                              color: strideMint,
+                            )
+                          : null,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+      ],
+    );
+  }
 
   Widget _settings() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       if (!_debug)
-        ListTile(
-          title: const Text('Health data'),
-          subtitle: const Text('Step totals stay on this device.'),
-          trailing: TextButton(
-            onPressed: _busy
-                ? null
-                : () => _run(() async {
-                    await _source.connect();
-                    await _store!.db.update('Player', {'health_connected': 1});
-                    await _refresh();
-                    await _sync();
-                  }),
-            child: const Text('Connect'),
+        Card(
+          child: ListTile(
+            leading: const StrideIcon(Icons.monitor_heart_outlined),
+            title: const Text('Health data'),
+            subtitle: const Text('Step totals stay on this device.'),
+            trailing: TextButton(
+              onPressed: _busy
+                  ? null
+                  : () => _run(() async {
+                      await _source.connect();
+                      await _store!.db.update('Player', {
+                        'health_connected': 1,
+                      });
+                      await _refresh();
+                      await _sync();
+                    }),
+              child: const Text('Connect'),
+            ),
           ),
         ),
       if (kDebugMode)
-        SwitchListTile(
-          title: const Text('Debug Mode'),
-          subtitle: const Text('Uses a separate local save'),
-          value: _debug,
-          onChanged: _busy
-              ? null
-              : (value) => _run(() async {
-                  final next = await GameStore.open(value);
-                  final old = _store!;
-                  _store = next;
-                  _debug = value;
-                  await old.close();
-                }),
+        Card(
+          child: SwitchListTile(
+            title: const Text('Debug Mode'),
+            subtitle: const Text('Uses a separate local save'),
+            value: _debug,
+            onChanged: _busy
+                ? null
+                : (value) => _run(() async {
+                    final next = await GameStore.open(value);
+                    final old = _store!;
+                    _store = next;
+                    _debug = value;
+                    await old.close();
+                  }),
+          ),
         ),
       if (_debug)
         for (final steps in [1000, 5000, 10000])
@@ -1075,6 +1199,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final ready = _player.isNotEmpty && _owned.isNotEmpty;
+    final gates = _player['gates'] as int? ?? 0;
     return Scaffold(
       appBar: AppBar(
         title: Text(_screen == 0 ? 'Carrot Stride' : _labels[_screen]),
@@ -1085,7 +1210,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
           if (ready)
             Center(
               child: StridePill(
-                '${_player['gates']} gates',
+                '$gates ${gates == 1 ? 'gate' : 'gates'}',
                 color: strideAmber,
                 icon: Icons.key_outlined,
               ),
@@ -1108,6 +1233,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
             if (ready)
               Expanded(
                 child: ListView(
+                  key: PageStorageKey('screen-$_screen'),
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                   children: [
                     switch (_screen) {

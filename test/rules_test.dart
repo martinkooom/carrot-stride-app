@@ -64,21 +64,17 @@ void main() {
     expect(gatesEarned(10000, 30000), 2);
   });
 
-  test(
-    'starter recruiting skips owned Umas before returning to random gates',
-    () {
-      expect(nextStarterRecruit({'haru-urara'})?.id, 'tokai-teio');
-      expect(
-        nextStarterRecruit({'haru-urara', 'tokai-teio'})?.id,
-        'mejiro-mcqueen',
-      );
-      expect(
-        nextStarterRecruit({'haru-urara', 'mejiro-mcqueen'})?.id,
-        'tokai-teio',
-      );
-      expect(nextStarterRecruit({'haru-urara', ...starterRecruits}), isNull);
-    },
-  );
+  test('starter team includes Haru, Teio, and McQueen', () {
+    expect(starterTeam.map((id) => umaById(id).name), [
+      'Haru Urara',
+      'Tokai Teio',
+      'Mejiro McQueen',
+    ]);
+    expect(
+      equippedUmaIds({'active': 'haru-urara', 'bench2': 'mejiro-mcqueen'}),
+      ['haru-urara', 'mejiro-mcqueen'],
+    );
+  });
 
   test('gate selects only from locked Umas', () {
     final locked = catalog.skip(1).toList();

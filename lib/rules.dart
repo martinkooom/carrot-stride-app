@@ -244,14 +244,13 @@ typedef LevelEvent = ({String name, int level, Map<String, int> gains});
 int gatesEarned(int before, int next) =>
     next ~/ gateInterval - before ~/ gateInterval;
 
-const starterRecruits = ['tokai-teio', 'mejiro-mcqueen'];
+const starterTeam = ['haru-urara', 'tokai-teio', 'mejiro-mcqueen'];
+const teamSlots = ['active', 'bench1', 'bench2'];
 
-Uma? nextStarterRecruit(Iterable<String> owned) {
-  for (final id in starterRecruits) {
-    if (!owned.contains(id)) return umaById(id);
-  }
-  return null;
-}
+List<String> equippedUmaIds(Map<String, Object?> player) => [
+  for (final slot in teamSlots)
+    if (player[slot] case final String id) id,
+];
 
 Uma chooseUnlock(List<Uma> locked, Random rng) {
   final pools = [

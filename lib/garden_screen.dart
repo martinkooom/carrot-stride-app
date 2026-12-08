@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'garden.dart';
+import 'rules.dart';
 import 'stride_ui.dart';
 
 class BondGauge extends StatelessWidget {
@@ -41,8 +42,7 @@ class GardenPanel extends StatefulWidget {
     super.key,
     required this.stock,
     required this.plants,
-    required this.umaName,
-    required this.carrotQuarters,
+    required this.teamBoosts,
     this.stepsToFind = walkingFindInterval,
     required this.busy,
     required this.onPlant,
@@ -51,8 +51,7 @@ class GardenPanel extends StatefulWidget {
   });
   final Map<Crop, int> stock;
   final List<GardenPlant> plants;
-  final String umaName;
-  final int carrotQuarters;
+  final Map<String, int> teamBoosts;
   final int stepsToFind;
   final bool busy;
   final void Function(int, Crop) onPlant;
@@ -65,6 +64,7 @@ class GardenPanel extends StatefulWidget {
 
 class _GardenPanelState extends State<GardenPanel> {
   late final Timer _clock;
+  bool _inventory = false;
 
   @override
   void initState() {
@@ -183,64 +183,109 @@ class _GardenPanelState extends State<GardenPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        StrideBanner(
-          title: ready == 0 ? 'Grow treats' : '$ready ready to harvest',
-          caption: '${bySlot.length} of $gardenSlotCount planting slots used',
-          icon: Icons.local_florist_outlined,
+        StrideTabs(
+          options: const {false: 'Plots', true: 'Inventory'},
+          selected: _inventory,
+          onChanged: (value) => setState(() => _inventory = value),
         ),
         const SizedBox(height: 12),
-        for (var slot = 1; slot <= gardenSlotCount; slot++)
-          if (bySlot[slot] case final GardenPlant plant)
-            _plantCard(plant, now)
-          else
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.add),
-                title: Text('Plant in slot $slot'),
-                subtitle: const Text('Empty'),
-                onTap: widget.busy ? null : () => _pickCrop(slot),
+        if (!_inventory) ...[
+          StrideBanner(
+            title: ready == 0 ? 'Grow treats' : '$ready ready to harvest',
+            caption: '${bySlot.length} of $gardenSlotCount planting slots used',
+            icon: Icons.local_florist_outlined,
+          ),
+          const SizedBox(height: 12),
+          for (var slot = 1; slot <= gardenSlotCount; slot++)
+            if (bySlot[slot] case final GardenPlant plant)
+              _plantCard(plant, now)
+            else
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.add),
+                  title: Text('Plant in slot $slot'),
+                  subtitle: const Text('Empty'),
+                  onTap: widget.busy ? null : () => _pickCrop(slot),
+                ),
               ),
+          if (previous.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            Text(
+              'Crops from your previous garden',
+              style: Theme.of(context).textTheme.titleMedium,
             ),
-        if (previous.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          Text(
-            'Crops from your previous garden',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          for (final plant in previous) _plantCard(plant, now),
-        ],
-        const SizedBox(height: 16),
-        Text('Garden inventory', style: Theme.of(context).textTheme.titleLarge),
-        Text(
-          '${strideNumber(widget.stepsToFind)} steps until the next walking find',
-        ),
-        if (widget.carrotQuarters > 0)
-          Text(
-            '${widget.umaName} · ${strideNumber((widget.carrotQuarters / 4).ceil())} boosted base XP left',
-          ),
-        for (final crop in Crop.values)
+            for (final plant in previous) _plantCard(plant, now),
+          ],
+        ] else ...[
           Card(
             child: ListTile(
-              leading: _art(crop),
-              title: Text('${crop.label} · ${widget.stock[crop] ?? 0} stored'),
-              subtitle: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              leading: const StrideIcon(Icons.directions_walk_outlined),
+              title: const Text('Next walking find'),
+              subtitle: Text('${strideNumber(widget.stepsToFind)} steps to go'),
+            ),
+          ),
+          if (widget.teamBoosts.values.any((remaining) => remaining > 0))
+            Card(
+              child: ExpansionTile(
+                initiallyExpanded: true,
+                title: const Text('Active training boosts'),
                 children: [
-                  Text(_effect(crop)),
-                  if (crop.isTrainingFood)
-                    TextButton(
-                      onPressed:
-                          widget.busy ||
-                              (widget.stock[crop] ?? 0) == 0 ||
-                              widget.carrotQuarters > 0
-                          ? null
-                          : () => widget.onFeed(crop),
-                      child: Text('Feed ${widget.umaName}'),
-                    ),
+                  for (final entry in widget.teamBoosts.entries)
+                    if (entry.value > 0)
+                      ListTile(
+                        dense: true,
+                        title: Text(umaById(entry.key).name),
+                        subtitle: Text(
+                          '${strideNumber((entry.value / 4).ceil())} boosted base XP left',
+                        ),
+                      ),
                 ],
               ),
             ),
+          const Padding(
+            padding: EdgeInsets.only(bottom: 10),
+            child: Text(
+              'One serving of training food feeds the equipped team.',
+            ),
           ),
+          if (!widget.stock.values.any((quantity) => quantity > 0))
+            const Text(
+              'Harvest a crop or bring back a walking find to fill your inventory.',
+            ),
+          for (final crop in Crop.values)
+            if ((widget.stock[crop] ?? 0) > 0)
+              Card(
+                child: ListTile(
+                  leading: _art(crop),
+                  title: Text(
+                    '${crop.label} · ${widget.stock[crop] ?? 0} stored',
+                  ),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(_effect(crop)),
+                      if (crop.isTrainingFood)
+                        TextButton(
+                          onPressed:
+                              widget.busy ||
+                                  (widget.stock[crop] ?? 0) == 0 ||
+                                  !widget.teamBoosts.entries.any(
+                                    (entry) =>
+                                        crop.sharedBoostQuarters(
+                                          entry.key,
+                                          entry.value,
+                                        ) >
+                                        entry.value,
+                                  )
+                              ? null
+                              : () => widget.onFeed(crop),
+                          child: const Text('Feed team'),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+        ],
       ],
     );
   }

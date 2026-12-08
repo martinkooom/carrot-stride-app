@@ -40,28 +40,29 @@ class _StepCalendarState extends State<StepCalendar> {
       body: ListView(
         padding: const EdgeInsets.all(14),
         children: [
-          Row(
-            children: [
-              IconButton(
-                tooltip: 'Previous month',
-                onPressed: _month.isAfter(first) ? () => _move(-1) : null,
-                icon: const Icon(Icons.chevron_left),
-              ),
-              Expanded(
-                child: Text(
-                  locale.formatMonthYear(_month),
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.titleLarge,
+          Card(
+            child: Row(
+              children: [
+                IconButton(
+                  tooltip: 'Previous month',
+                  onPressed: _month.isAfter(first) ? () => _move(-1) : null,
+                  icon: const Icon(Icons.chevron_left),
                 ),
-              ),
-              IconButton(
-                tooltip: 'Next month',
-                onPressed: _month.isBefore(last) ? () => _move(1) : null,
-                icon: const Icon(Icons.chevron_right),
-              ),
-            ],
+                Expanded(
+                  child: Text(
+                    locale.formatMonthYear(_month),
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Next month',
+                  onPressed: _month.isBefore(last) ? () => _move(1) : null,
+                  icon: const Icon(Icons.chevron_right),
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 12),
           FutureBuilder<Map<int, int>>(
             future: _steps,
             builder: (context, snapshot) {

@@ -94,7 +94,7 @@ void main() {
     expect(next.bondSteps, 9800);
   });
 
-  test('bench gains one quarter XP and keeps its earned bond bonus', () {
+  test('bench gains half XP and keeps its earned bond bonus', () {
     final result = walkingBonus(
       steps: 1000,
       active: false,
@@ -102,8 +102,14 @@ void main() {
       carrotQuarters: 0,
       remainder: 0,
     );
-    expect(result.xpQuarters, 1020);
+    expect(result.xpQuarters, 2040);
     expect(result.bondSteps, bondTargets.first);
+  });
+
+  test('shared food keeps favorite bonuses and preserves longer boosts', () {
+    expect(Crop.honey.sharedBoostQuarters('haru-urara', 0), 4800);
+    expect(Crop.honey.sharedBoostQuarters('tokai-teio', 0), 9600);
+    expect(Crop.honey.sharedBoostQuarters('mejiro-mcqueen', 6000), 6000);
   });
 
   test(

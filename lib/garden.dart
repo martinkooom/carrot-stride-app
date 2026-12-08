@@ -68,6 +68,9 @@ enum Crop {
     (Crop.ogurisLightSnack, 'oguri-cap') => 4000,
     _ => trainingXp,
   };
+
+  int sharedBoostQuarters(String umaId, int remaining) =>
+      max(remaining, trainingXpFor(umaId) * 4);
 }
 
 const lightSnackIngredients = [
@@ -122,7 +125,7 @@ TrainingBonus walkingBonus({
   required int carrotQuarters,
   required int remainder,
 }) {
-  final rate = active ? 4 : 1;
+  final rate = active ? 4 : 2;
   var left = steps;
   var scaledXp = remainder;
   var nextBond = bondSteps;

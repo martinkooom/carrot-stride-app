@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'garden.dart';
 import 'online_race.dart';
 import 'store.dart';
+import 'stride_ui.dart';
 
 class OnlineRaceScreen extends StatefulWidget {
   const OnlineRaceScreen({
@@ -31,6 +32,7 @@ class _OnlineRaceScreenState extends State<OnlineRaceScreen> {
   String? _error;
   bool _busy = false;
   bool _apple = false;
+  bool _joining = false;
   int _apples = 0;
 
   @override
@@ -190,6 +192,13 @@ class _OnlineRaceScreenState extends State<OnlineRaceScreen> {
             const Text(
               'Choose a race style. Both runners use balanced preset stats.',
             ),
+            const SizedBox(height: 12),
+            StrideTabs(
+              options: const {false: 'Create', true: 'Join'},
+              selected: _joining,
+              onChanged: (value) => setState(() => _joining = value),
+            ),
+            const SizedBox(height: 12),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               value: _apple,
@@ -200,17 +209,8 @@ class _OnlineRaceScreenState extends State<OnlineRaceScreen> {
                   : (value) => setState(() => _apple = value),
             ),
             const SizedBox(height: 16),
-            TextField(
-              controller: _server,
-              enabled: !_busy,
-              keyboardType: TextInputType.url,
-              decoration: const InputDecoration(
-                labelText: 'Race server address',
-                hintText: 'https://…workers.dev',
-              ),
-            ),
-            const SizedBox(height: 12),
             DropdownButtonFormField<String>(
+              isExpanded: true,
               initialValue: _style,
               decoration: const InputDecoration(labelText: 'Race style'),
               items: [
@@ -222,24 +222,38 @@ class _OnlineRaceScreenState extends State<OnlineRaceScreen> {
                   : (value) => setState(() => _style = value!),
             ),
             const SizedBox(height: 12),
-            FilledButton(
-              onPressed: _busy ? null : () => _work(() => _begin('create')),
-              child: const Text('Create invite'),
-            ),
-            const SizedBox(height: 24),
-            TextField(
-              controller: _code,
-              enabled: !_busy,
-              maxLength: 10,
-              textCapitalization: TextCapitalization.characters,
-              autocorrect: false,
-              decoration: const InputDecoration(
-                labelText: 'Friend’s invite code',
+            if (_joining)
+              TextField(
+                controller: _code,
+                enabled: !_busy,
+                maxLength: 10,
+                textCapitalization: TextCapitalization.characters,
+                autocorrect: false,
+                decoration: const InputDecoration(
+                  labelText: 'Friend’s invite code',
+                ),
               ),
+            FilledButton(
+              onPressed: _busy
+                  ? null
+                  : () => _work(() => _begin(_joining ? 'join' : 'create')),
+              child: Text(_joining ? 'Join race' : 'Create invite'),
             ),
-            FilledButton.tonal(
-              onPressed: _busy ? null : () => _work(() => _begin('join')),
-              child: const Text('Join race'),
+            const SizedBox(height: 12),
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: const Text('Server settings'),
+              children: [
+                TextField(
+                  controller: _server,
+                  enabled: !_busy,
+                  keyboardType: TextInputType.url,
+                  decoration: const InputDecoration(
+                    labelText: 'Race server address',
+                    hintText: 'https://…workers.dev',
+                  ),
+                ),
+              ],
             ),
           ],
           if (entry != null) ...[

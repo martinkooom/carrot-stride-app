@@ -61,8 +61,7 @@ void main() {
             (crop: Crop.carrot, readyMs: 1, slot: 1),
             (crop: Crop.carrot, readyMs: 2, slot: 2),
           ],
-          umaName: 'Haru Urara',
-          carrotQuarters: 0,
+          teamBoosts: const {'haru-urara': 0},
           busy: false,
           onPlant: (_, _) {},
           onFeed: (_) {},
@@ -102,6 +101,7 @@ void main() {
     );
     final button = find.text('Enter race').first;
     await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
     await tester.tap(button);
     expect(selected, RaceTier.preOp);
     expect(tester.takeException(), isNull);

@@ -41,27 +41,38 @@ class CareerScreen extends StatelessWidget {
           const SizedBox(height: 16),
           Text('Trophies', style: theme.textTheme.titleLarge),
           const SizedBox(height: 8),
-          for (final tier in careerTiers)
-            Card(
-              child: ListTile(
-                leading: StrideIcon(
-                  trophies.contains(tier)
-                      ? Icons.emoji_events
-                      : Icons.emoji_events_outlined,
-                  color: trophies.contains(tier) ? strideAmber : strideMuted,
-                ),
-                title: Text(
-                  tier == RaceTier.tripleCrown ? 'Triple Crown' : tier.label,
-                ),
-                subtitle: Text(
-                  trophies.contains(tier)
-                      ? 'Earned'
-                      : tier == RaceTier.tripleCrown
-                      ? 'Win all three heats'
-                      : 'Win a ${tier.label} race',
-                ),
-              ),
+          Card(
+            child: Column(
+              children: [
+                for (final (index, tier) in careerTiers.indexed) ...[
+                  if (index > 0)
+                    const Divider(height: 1, indent: 16, endIndent: 16),
+                  ListTile(
+                    leading: StrideIcon(
+                      trophies.contains(tier)
+                          ? Icons.emoji_events
+                          : Icons.emoji_events_outlined,
+                      color: trophies.contains(tier)
+                          ? strideAmber
+                          : strideMuted,
+                    ),
+                    title: Text(
+                      tier == RaceTier.tripleCrown
+                          ? 'Triple Crown'
+                          : tier.label,
+                    ),
+                    subtitle: Text(
+                      trophies.contains(tier)
+                          ? 'Earned'
+                          : tier == RaceTier.tripleCrown
+                          ? 'Win all three heats'
+                          : 'Win a ${tier.label} race',
+                    ),
+                  ),
+                ],
+              ],
             ),
+          ),
           const SizedBox(height: 8),
           Text('Walking milestones', style: theme.textTheme.titleLarge),
           const Text(
@@ -69,23 +80,30 @@ class CareerScreen extends StatelessWidget {
             style: TextStyle(color: strideMuted),
           ),
           const SizedBox(height: 8),
-          for (final steps in walkingMilestones)
-            Card(
-              child: ListTile(
-                leading: StrideIcon(
-                  halfSteps >= steps * 2
-                      ? Icons.check_circle_outline
-                      : Icons.flag_outlined,
-                  color: halfSteps >= steps * 2 ? strideMint : strideMuted,
-                ),
-                title: Text('${strideNumber(steps)} steps'),
-                subtitle: Text(
-                  halfSteps >= steps * 2
-                      ? 'Reached'
-                      : '$stepLabel / ${strideNumber(steps)}',
-                ),
-              ),
+          Card(
+            child: Column(
+              children: [
+                for (final (index, steps) in walkingMilestones.indexed) ...[
+                  if (index > 0)
+                    const Divider(height: 1, indent: 16, endIndent: 16),
+                  ListTile(
+                    leading: StrideIcon(
+                      halfSteps >= steps * 2
+                          ? Icons.check_circle_outline
+                          : Icons.flag_outlined,
+                      color: halfSteps >= steps * 2 ? strideMint : strideMuted,
+                    ),
+                    title: Text('${strideNumber(steps)} steps'),
+                    subtitle: Text(
+                      halfSteps >= steps * 2
+                          ? 'Reached'
+                          : '$stepLabel / ${strideNumber(steps)}',
+                    ),
+                  ),
+                ],
+              ],
             ),
+          ),
         ],
       ),
     );
