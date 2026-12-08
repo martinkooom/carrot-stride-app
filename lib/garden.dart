@@ -42,6 +42,12 @@ enum Crop {
     Duration(hours: 14),
     '+22% stats for one daily race',
     racePercent: 22,
+  ),
+  ogurisLightSnack(
+    'Oguri’s Light Snack',
+    Duration(hours: 2),
+    '+50% XP for the next 3,000 base XP',
+    trainingXp: 3000,
   );
 
   const Crop(
@@ -57,9 +63,22 @@ enum Crop {
 
   bool get isTrainingFood => trainingXp > 0;
 
-  int trainingXpFor(String umaId) =>
-      this == honey && umaId == 'tokai-teio' ? 2400 : trainingXp;
+  int trainingXpFor(String umaId) => switch ((this, umaId)) {
+    (Crop.honey, 'tokai-teio') => 2400,
+    (Crop.ogurisLightSnack, 'oguri-cap') => 4000,
+    _ => trainingXp,
+  };
 }
+
+const lightSnackIngredients = [
+  Crop.carrot,
+  Crop.apple,
+  Crop.mint,
+  Crop.carrotDrink,
+  Crop.honey,
+  Crop.strawberries,
+  Crop.blueberries,
+];
 
 const bondTargets = [6000, 18000, 40000, 75000, 120000];
 const gardenSlotCount = 4;

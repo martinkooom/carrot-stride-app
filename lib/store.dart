@@ -382,6 +382,11 @@ class GameStore {
 
   Future<void> plant(int slot, Crop crop, DateTime now) =>
       db.transaction((tx) async {
+        if (crop == Crop.ogurisLightSnack) {
+          for (final ingredient in lightSnackIngredients) {
+            await _spendCrop(tx, ingredient);
+          }
+        }
         await tx.insert('GardenPlot', {
           'crop': crop.name,
         }, conflictAlgorithm: ConflictAlgorithm.ignore);

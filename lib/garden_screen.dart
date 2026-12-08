@@ -91,11 +91,19 @@ class _GardenPanelState extends State<GardenPanel> {
     excludeFromSemantics: true,
   );
 
-  String _effect(Crop crop) => crop == Crop.honey
-      ? '${crop.effect}. Tokai Teio gets ${strideNumber(crop.trainingXpFor('tokai-teio'))} base XP at the boosted rate.'
-      : crop.effect;
+  String _effect(Crop crop) => switch (crop) {
+    Crop.honey =>
+      '${crop.effect}. Tokai Teio gets ${strideNumber(crop.trainingXpFor('tokai-teio'))} base XP at the boosted rate.',
+    Crop.ogurisLightSnack =>
+      '${crop.effect}. Oguri Cap gets ${strideNumber(crop.trainingXpFor('oguri-cap'))} base XP at the boosted rate.',
+    _ => crop.effect,
+  };
 
   Future<void> _pickCrop(int slot) async {
+    final missing = lightSnackIngredients
+        .where((crop) => (widget.stock[crop] ?? 0) < 1)
+        .map((crop) => crop.label)
+        .join(', ');
     final crop = await showModalBottomSheet<Crop>(
       context: context,
       useSafeArea: true,
@@ -103,14 +111,27 @@ class _GardenPanelState extends State<GardenPanel> {
         shrinkWrap: true,
         padding: const EdgeInsets.all(12),
         children: [
-          ListTile(title: Text('Plant in slot $slot')),
+          ListTile(title: Text('Choose what to make in slot $slot')),
           for (final crop in Crop.values)
-            ListTile(
-              leading: _art(crop),
-              title: Text(crop.label),
-              subtitle: Text('${crop.growTime.inHours}h · ${_effect(crop)}'),
-              onTap: () => Navigator.pop(context, crop),
+            if (crop != Crop.ogurisLightSnack)
+              ListTile(
+                leading: _art(crop),
+                title: Text(crop.label),
+                subtitle: Text('${crop.growTime.inHours}h · ${_effect(crop)}'),
+                onTap: () => Navigator.pop(context, crop),
+              ),
+          ListTile(
+            leading: _art(Crop.ogurisLightSnack),
+            title: Text(Crop.ogurisLightSnack.label),
+            subtitle: Text(
+              'Takes 2 hours and uses 1 of each of the 7 other garden items.\n'
+              '${_effect(Crop.ogurisLightSnack)}\n'
+              '${missing.isEmpty ? 'Ingredients ready' : 'Missing $missing'}',
             ),
+            onTap: missing.isEmpty
+                ? () => Navigator.pop(context, Crop.ogurisLightSnack)
+                : null,
+          ),
         ],
       ),
     );
@@ -122,6 +143,7 @@ class _GardenPanelState extends State<GardenPanel> {
       plant.readyMs,
     ).difference(now);
     final ready = left <= Duration.zero;
+    final isSnack = plant.crop == Crop.ogurisLightSnack;
     return Card(
       child: ListTile(
         leading: _art(plant.crop),
@@ -129,11 +151,15 @@ class _GardenPanelState extends State<GardenPanel> {
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(ready ? 'Ready to harvest' : _remaining(left)),
+            Text(
+              isSnack
+                  ? (ready ? 'Ready to serve' : 'Cooking · ${_remaining(left)}')
+                  : (ready ? 'Ready to harvest' : _remaining(left)),
+            ),
             if (ready)
               TextButton(
                 onPressed: widget.busy ? null : () => widget.onHarvest(plant),
-                child: const Text('Harvest'),
+                child: Text(isSnack ? 'Collect' : 'Harvest'),
               ),
           ],
         ),

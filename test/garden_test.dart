@@ -6,6 +6,20 @@ import 'package:carrot_stride/rules.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test(
+    'light snack uses every other garden item and lasts longer for Oguri',
+    () {
+      const snack = Crop.ogurisLightSnack;
+      expect(
+        lightSnackIngredients,
+        unorderedEquals(Crop.values.where((crop) => crop != snack)),
+      );
+      expect(snack.growTime, const Duration(hours: 2));
+      expect(snack.trainingXpFor('haru-urara'), 3000);
+      expect(snack.trainingXpFor('oguri-cap'), 4000);
+    },
+  );
+
   test('honey lasts twice as long for Tokai Teio', () {
     TrainingBonus after1200(String umaId) => walkingBonus(
       steps: 1200,
