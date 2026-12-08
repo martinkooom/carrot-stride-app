@@ -5,23 +5,62 @@ enum Crop {
     'Carrots',
     Duration(hours: 6),
     '+50% XP for the next 1,000 base XP',
-    0,
+    trainingXp: 1000,
   ),
   apple(
     'Apples',
     Duration(hours: 12),
     '+10% stats for one daily or friend race',
-    10,
+    racePercent: 10,
   ),
-  mint('Mint Candy', Duration(hours: 18), '+30% stats for one daily race', 30);
+  mint(
+    'Mint Candy',
+    Duration(hours: 18),
+    '+30% stats for one daily race',
+    racePercent: 30,
+  ),
+  carrotDrink(
+    'Carrot Drink',
+    Duration(hours: 10),
+    '+50% XP for the next 1,600 base XP',
+    trainingXp: 1600,
+  ),
+  honey(
+    'Honey',
+    Duration(hours: 12),
+    '+50% XP for the next 1,200 base XP',
+    trainingXp: 1200,
+  ),
+  strawberries(
+    'Strawberries',
+    Duration(hours: 8),
+    '+15% stats for one daily race',
+    racePercent: 15,
+  ),
+  blueberries(
+    'Blueberries',
+    Duration(hours: 14),
+    '+22% stats for one daily race',
+    racePercent: 22,
+  );
 
-  const Crop(this.label, this.growTime, this.effect, this.racePercent);
+  const Crop(
+    this.label,
+    this.growTime,
+    this.effect, {
+    this.racePercent = 0,
+    this.trainingXp = 0,
+  });
   final String label, effect;
   final Duration growTime;
-  final int racePercent;
+  final int racePercent, trainingXp;
+
+  bool get isTrainingFood => trainingXp > 0;
+
+  int trainingXpFor(String umaId) =>
+      this == honey && umaId == 'tokai-teio' ? 2400 : trainingXp;
 }
 
-const carrotBaseXp = 1000;
 const bondTargets = [6000, 18000, 40000, 75000, 120000];
 const bondXpPercent = [0, 2, 5, 8, 11, 15];
 

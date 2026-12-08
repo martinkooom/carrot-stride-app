@@ -461,7 +461,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
       busy: _busy,
       onPlant: (crop) => _run(() => _store!.plant(crop, DateTime.now())),
       onHarvest: (crop) => _run(() => _store!.harvest(crop, DateTime.now())),
-      onFeed: () => _run(() => _store!.feedCarrot(id)),
+      onFeed: (crop) => _run(() => _store!.feedTrainingFood(id, crop)),
     );
   }
 
@@ -500,8 +500,10 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
           ],
           busy: _busy,
           food: _raceFood,
-          apples: _stock(Crop.apple),
-          mint: _stock(Crop.mint),
+          foodStock: {
+            for (final crop in Crop.values)
+              if (!crop.isTrainingFood && _stock(crop) > 0) crop: _stock(crop),
+          },
           onFood: (crop) => setState(() => _raceFood = crop),
           onEnter: (tier) => _run(() async {
             final result = await _store!.enterRace(

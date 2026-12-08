@@ -6,6 +6,21 @@ import 'package:carrot_stride/rules.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('honey lasts twice as long for Tokai Teio', () {
+    TrainingBonus after1200(String umaId) => walkingBonus(
+      steps: 1200,
+      active: true,
+      bondSteps: 0,
+      carrotQuarters: Crop.honey.trainingXpFor(umaId) * 4,
+      remainder: 0,
+    );
+
+    expect(after1200(catalog.first.id).carrotQuarters, 0);
+    final teio = after1200('tokai-teio');
+    expect(teio.xpQuarters, 7200);
+    expect(teio.carrotQuarters, 4800);
+  });
+
   test('bond has five tiers and permanent XP caps at 15 percent', () {
     expect([0, ...bondTargets].map(bondLevel), [0, 1, 2, 3, 4, 5]);
     final result = walkingBonus(

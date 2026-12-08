@@ -289,7 +289,7 @@ class GameStore {
           whereArgs: [id],
         )).single;
         if (food != null) {
-          if (food == Crop.carrot) throw ArgumentError.value(food);
+          if (food.isTrainingFood) throw ArgumentError.value(food);
           await _spendCrop(tx, food);
         }
         final result = runRace(
@@ -347,16 +347,19 @@ class GameStore {
     [crop.name, now.millisecondsSinceEpoch],
   );
 
-  Future<void> feedCarrot(String id) => db.transaction((tx) async {
-    final updated = await tx.update(
-      'Uma',
-      {'carrot_quarters': carrotBaseXp * 4},
-      where: 'id = ? AND carrot_quarters = 0',
-      whereArgs: [id],
-    );
-    if (updated != 1) throw StateError('This Uma already has a carrot boost.');
-    await _spendCrop(tx, Crop.carrot);
-  });
+  Future<void> feedTrainingFood(String id, Crop crop) =>
+      db.transaction((tx) async {
+        if (!crop.isTrainingFood) throw ArgumentError.value(crop);
+        final updated = await tx.update(
+          'Uma',
+          {'carrot_quarters': crop.trainingXpFor(id) * 4},
+          where: 'id = ? AND carrot_quarters = 0',
+          whereArgs: [id],
+        );
+        if (updated != 1)
+          throw StateError('This Uma already has a training boost.');
+        await _spendCrop(tx, crop);
+      });
 
   Future<void> reserveOnlineApple(String reservation) =>
       db.transaction((tx) async {

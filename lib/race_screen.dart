@@ -14,8 +14,7 @@ class RaceMenu extends StatelessWidget {
     required this.attempts,
     required this.busy,
     required this.food,
-    required this.apples,
-    required this.mint,
+    required this.foodStock,
     required this.onFood,
     required this.onEnter,
   });
@@ -25,7 +24,7 @@ class RaceMenu extends StatelessWidget {
   final List<({RaceTier tier, String umaName, String places})> attempts;
   final bool busy;
   final Crop? food;
-  final int apples, mint;
+  final Map<Crop, int> foodStock;
   final ValueChanged<Crop?> onFood;
   final ValueChanged<RaceTier> onEnter;
 
@@ -69,15 +68,12 @@ class RaceMenu extends StatelessWidget {
           decoration: const InputDecoration(labelText: 'Boost for next entry'),
           items: [
             const DropdownMenuItem<Crop>(value: null, child: Text('No food')),
-            if (apples > 0)
+            for (final entry in foodStock.entries)
               DropdownMenuItem(
-                value: Crop.apple,
-                child: Text('Apple · +10% stats ($apples)'),
-              ),
-            if (mint > 0)
-              DropdownMenuItem(
-                value: Crop.mint,
-                child: Text('Mint Candy · +30% stats ($mint)'),
+                value: entry.key,
+                child: Text(
+                  '${entry.key.label} · +${entry.key.racePercent}% stats (${entry.value})',
+                ),
               ),
           ],
           onChanged: busy || remaining <= 0 ? null : onFood,
