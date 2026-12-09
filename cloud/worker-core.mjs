@@ -48,42 +48,53 @@ function time(style, apple, meters) {
 }
 
 function state(row, role) {
+  const runner = side => ({
+    name: row[side + '_name'],
+    nickname: row[side + '_nickname'],
+    umaId: row[side + '_uma_id'],
+    style: row[side + '_style'],
+    milliseconds: row[side + '_time'],
+    apple: row[side + '_apple'] === 1,
+  });
   return json({
     role,
     code: row.code,
     expires: row.expires,
     meters: row.meters,
-    host: {name: row.host_name, style: row.host_style, milliseconds: row.host_time, apple: row.host_apple === 1},
-    guest: row.guest_token
-      ? {name: row.guest_name, style: row.guest_style, milliseconds: row.guest_time, apple: row.guest_apple === 1}
-      : null,
-    winner: !row.guest_token ? null
+    cancelled: row.cancelled === 1,
+    host: runner('host'),
+    guest: row.guest_token ? runner('guest') : null,
+    winner: row.host_time == null || row.guest_time == null ? null
       : row.host_time === row.guest_time ? 'tie' : row.host_time < row.guest_time ? 'host' : 'guest',
   });
 }
 
-async function onlineRace(request, db, action) {
+async function onlineRace(request, db, action, lobby) {
   const token = await bearerHash(request);
   if (!token) return error('Race access token required.', 401);
   const input = await body(request);
   if (!input || typeof input.code !== 'string' || !invitePattern.test(input.code)) {
     return error('Enter a valid 10-character race code.', 400);
   }
-  const {code, name, style} = input;
+  const {code, name, style, nickname, umaId} = input;
   const apple = input.apple === true ? 1 : 0;
   const timestamp = now();
-  const select = () => db.prepare('SELECT * FROM invite_races WHERE code = ? AND expires > ?').bind(code, timestamp).first();
-  if (action !== 'status' &&
+  const select = () => db.prepare('SELECT * FROM invite_races WHERE code = ? AND expires > ? AND lobby = ?').bind(code, timestamp, lobby).first();
+  if ((action === 'create' || action === 'join') &&
       (typeof name !== 'string' || !/^[\p{L}\p{M}0-9 .'-]{1,32}$/u.test(name) ||
        !name.trim() || !styles.has(style))) {
     return error('Choose a runner and a race style.', 400);
+  }
+  if (lobby && (action === 'create' || action === 'join') &&
+      (!leaderboardName(nickname) || typeof umaId !== 'string' || !/^[a-z0-9-]{1,48}$/.test(umaId))) {
+    return error('Enter a player name and choose an Uma.', 400);
   }
 
   if (action === 'create') {
     const meters = input.meters === undefined ? 1600 : input.meters;
     if (!raceDistances.has(meters)) return error('Choose a supported race distance.', 400);
-    await db.prepare('INSERT OR IGNORE INTO invite_races (code, host_token, host_name, host_style, expires, host_apple, meters) VALUES (?,?,?,?,?,?,?)')
-      .bind(code, token, name.trim(), style, timestamp + lifetimeSeconds, apple, meters).run();
+    await db.prepare('INSERT OR IGNORE INTO invite_races (code, host_token, host_name, host_style, expires, host_apple, meters, lobby, host_nickname, host_uma_id) VALUES (?,?,?,?,?,?,?,?,?,?)')
+      .bind(code, token, name.trim(), style, timestamp + lifetimeSeconds, apple, meters, lobby, lobby ? nickname.trim() : null, lobby ? umaId : null).run();
     const row = await select();
     return row?.host_token === token
       ? state(row, 'host') : error('This code is taken. Create a new code.', 409);
@@ -91,14 +102,37 @@ async function onlineRace(request, db, action) {
 
   const race = await select();
   if (!race) return error('Race code not found or expired.', 404);
-  if (race.host_token === token) return state(race, 'host');
-  if (race.guest_token === token) return state(race, 'guest');
+  const role = race.host_token === token ? 'host' : race.guest_token === token ? 'guest' : null;
+  const updatedState = async updated => {
+    const row = updated ?? await select();
+    return row ? state(row, role) : error('Race code not found or expired.', 404);
+  };
+  if (action === 'start') {
+    if (role !== 'host') return error('Only the host can start the race.', 403);
+    if (race.cancelled || race.host_time !== null) return state(race, role);
+    if (!race.guest_token) return error('Wait for your friend to join.', 409);
+    const started = await db.prepare(
+      'UPDATE invite_races SET host_time=?, guest_time=? WHERE code=? AND host_token=? AND expires>? AND cancelled=0 AND guest_token IS NOT NULL AND host_time IS NULL RETURNING *',
+    ).bind(time(race.host_style, race.host_apple === 1, race.meters), time(race.guest_style, race.guest_apple === 1, race.meters), code, token, timestamp).first();
+    return updatedState(started);
+  }
+  if (action === 'leave') {
+    if (!role) return error('This device is not entered in the race.', 403);
+    const closed = await db.prepare(
+      'UPDATE invite_races SET cancelled=1 WHERE code=? AND expires>? AND host_time IS NULL AND cancelled=0 RETURNING *',
+    ).bind(code, timestamp).first();
+    return updatedState(closed);
+  }
+  if (role) return state(race, role);
   if (action === 'status') return error('This device is not entered in the race.', 403);
+  if (race.cancelled) return error('This room is closed.', 409);
   if (race.guest_token) return error('This race already has two players.', 409);
 
   const joined = await db.prepare(
-    'UPDATE invite_races SET guest_token=?, guest_name=?, guest_style=?, guest_apple=?, host_time=?, guest_time=? WHERE code=? AND expires>? AND guest_token IS NULL RETURNING *',
-  ).bind(token, name.trim(), style, apple, time(race.host_style, race.host_apple === 1, race.meters), time(style, apple === 1, race.meters), code, timestamp).first();
+    'UPDATE invite_races SET guest_token=?, guest_name=?, guest_style=?, guest_apple=?, guest_nickname=?, guest_uma_id=?, host_time=?, guest_time=? WHERE code=? AND expires>? AND cancelled=0 AND guest_token IS NULL RETURNING *',
+  ).bind(token, name.trim(), style, apple, lobby ? nickname.trim() : null, lobby ? umaId : null,
+    lobby ? null : time(race.host_style, race.host_apple === 1, race.meters),
+    lobby ? null : time(style, apple === 1, race.meters), code, timestamp).first();
   if (joined) return state(joined, 'guest');
   const current = await select();
   return current?.guest_token === token
@@ -191,9 +225,10 @@ export function createWorker(releases) {
   return {
     async fetch(request, env) {
       const {pathname} = new URL(request.url);
-      const action = /^\/api\/races\/(create|join|status)$/.exec(pathname);
+      const race = /^\/api\/races\/(create|join|status)$/.exec(pathname);
+      const room = /^\/api\/rooms\/(create|join|status|start|leave)$/.exec(pathname);
       try {
-        if (action && request.method === 'POST') return await onlineRace(request, env.RACES, action[1]);
+        if (request.method === 'POST' && (room || race)) return await onlineRace(request, env.RACES, (room ?? race)[1], room ? 1 : 0);
         if (pathname === '/api/leaderboard') return await leaderboard(request, env.RACES);
         const apk = apks.get(pathname);
         if (apk && ['HEAD', 'GET'].includes(request.method)) {

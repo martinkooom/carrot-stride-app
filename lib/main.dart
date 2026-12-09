@@ -1034,12 +1034,15 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(uma.name, style: Theme.of(context).textTheme.titleLarge),
+                  Text(
+                    'Friend race rooms',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
                   const SizedBox(height: 4),
                   Text(
                     _debug
                         ? 'Switch to your main save to race online.'
-                        : 'Create an invite or enter a code from a friend.',
+                        : 'Host a room or join a friend with their code.',
                   ),
                   const SizedBox(height: 12),
                   FilledButton.icon(
@@ -1048,10 +1051,8 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
                         : () async {
                             await Navigator.of(context).push(
                               MaterialPageRoute<void>(
-                                builder: (_) => OnlineRaceScreen(
-                                  umaName: uma.name,
-                                  store: _store!,
-                                ),
+                                builder: (_) =>
+                                    OnlineRaceScreen(uma: uma, store: _store!),
                               ),
                             );
                             if (mounted) await _run(() async {});

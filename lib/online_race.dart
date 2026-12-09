@@ -50,12 +50,17 @@ typedef OnlineEntry = ({
   String token,
   String action,
   String name,
+  String? nickname,
+  String? umaId,
   String style,
   bool apple,
+  bool room,
   int meters,
 });
 typedef OnlineRunner = ({
   String name,
+  String? nickname,
+  String? umaId,
   String style,
   int? milliseconds,
   bool apple,
@@ -66,6 +71,7 @@ typedef OnlineResult = ({
   OnlineRunner host,
   OnlineRunner? guest,
   String? winner,
+  bool cancelled,
 });
 
 class OnlineSave {
@@ -75,16 +81,19 @@ class OnlineSave {
   static Future<OnlineSave> open() async => OnlineSave(
     await openDatabase(
       path.join(await getDatabasesPath(), 'stride-online.db'),
-      version: 1,
+      version: 2,
       onCreate: (db, _) => db.execute(
-        'CREATE TABLE OnlineSave (id INTEGER PRIMARY KEY, server TEXT, entry TEXT)',
+        'CREATE TABLE OnlineSave (id INTEGER PRIMARY KEY, server TEXT, entry TEXT, nickname TEXT)',
       ),
+      onUpgrade: (db, _, _) =>
+          db.execute('ALTER TABLE OnlineSave ADD COLUMN nickname TEXT'),
     ),
   );
 
-  Future<({String server, OnlineEntry? entry})> load() async {
+  Future<({String server, OnlineEntry? entry, String? nickname})> load() async {
     final rows = await db.query('OnlineSave');
-    if (rows.isEmpty) return (server: configuredServer, entry: null);
+    if (rows.isEmpty)
+      return (server: configuredServer, entry: null, nickname: null);
     final row = rows.single;
     final entry = row['entry'] as String?;
     final data = entry == null
@@ -92,6 +101,7 @@ class OnlineSave {
         : jsonDecode(entry) as Map<String, dynamic>;
     return (
       server: row['server'] as String? ?? configuredServer,
+      nickname: row['nickname'] as String?,
       entry: data == null
           ? null
           : (
@@ -99,17 +109,21 @@ class OnlineSave {
               token: data['token'] as String,
               action: data['action'] as String,
               name: data['name'] as String,
+              nickname: data['nickname'] as String?,
+              umaId: data['umaId'] as String?,
               style: data['style'] as String,
               apple: data['apple'] as bool? ?? false,
+              room: data['room'] == true,
               meters: data['meters'] as int? ?? 1600,
             ),
     );
   }
 
-  Future<void> put(String server, OnlineEntry? entry) =>
+  Future<void> put(String server, OnlineEntry? entry, String nickname) =>
       db.insert('OnlineSave', {
         'id': 1,
         'server': server,
+        'nickname': nickname,
         'entry': entry == null
             ? null
             : jsonEncode({
@@ -117,19 +131,28 @@ class OnlineSave {
                 'token': entry.token,
                 'action': entry.action,
                 'name': entry.name,
+                'nickname': entry.nickname,
+                'umaId': entry.umaId,
                 'style': entry.style,
                 'apple': entry.apple,
+                'room': entry.room,
                 'meters': entry.meters,
               }),
       }, conflictAlgorithm: ConflictAlgorithm.replace);
 }
 
 class OnlineRaceApi {
-  Future<OnlineResult> send(Uri server, OnlineEntry entry) async {
+  Future<OnlineResult> send(
+    Uri server,
+    OnlineEntry entry, {
+    String? action,
+  }) async {
+    final operation = action ?? entry.action;
+    final endpoint = entry.room ? 'rooms' : 'races';
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
     try {
       final request = await client.postUrl(
-        server.replace(path: '/api/races/${entry.action}'),
+        server.replace(path: '/api/$endpoint/$operation'),
       );
       request.followRedirects = false;
       request.headers.contentType = ContentType.json;
@@ -140,10 +163,14 @@ class OnlineRaceApi {
       request.write(
         jsonEncode({
           'code': entry.code,
-          'name': entry.name,
-          'style': entry.style,
-          'apple': entry.apple,
-          if (entry.action == 'create') 'meters': entry.meters,
+          if (operation == 'create' || operation == 'join') ...{
+            'name': entry.name,
+            'nickname': entry.nickname,
+            'umaId': entry.umaId,
+            'style': entry.style,
+            'apple': entry.apple,
+            if (operation == 'create') 'meters': entry.meters,
+          },
         }),
       );
       final response = await request.close().timeout(
@@ -156,11 +183,15 @@ class OnlineRaceApi {
       final data = jsonDecode(body) as Map<String, dynamic>;
       if (response.statusCode != 200)
         throw OnlineRaceError(
-          data['error'] as String? ?? 'Request failed.',
+          entry.room && data['error'] == 'Route not found.'
+              ? 'Race rooms are unavailable on this server.'
+              : data['error'] as String? ?? 'Request failed.',
           status: response.statusCode,
         );
       OnlineRunner runner(Map<String, dynamic> info) => (
         name: info['name'] as String,
+        nickname: info['nickname'] as String?,
+        umaId: info['umaId'] as String?,
         style: info['style'] as String,
         milliseconds: info['milliseconds'] as int?,
         apple: info['apple'] as bool? ?? false,
@@ -173,6 +204,7 @@ class OnlineRaceApi {
             ? null
             : runner(data['guest'] as Map<String, dynamic>),
         winner: data['winner'] as String?,
+        cancelled: data['cancelled'] == true,
       );
     } on OnlineRaceError {
       rethrow;

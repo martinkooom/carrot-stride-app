@@ -14,6 +14,7 @@ function fixture() {
   db.exec(readFileSync(new URL('./migrations/0002_race_apples.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./migrations/0003_leaderboard.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./migrations/0004_race_distances_and_uma_stats.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('./migrations/0005_friend_race_rooms.sql', import.meta.url), 'utf8'));
   const RACES = {
     prepare(sql) {
       return {
@@ -30,14 +31,58 @@ function fixture() {
 
 const code = 'ABCDEF2345';
 const host = '0'.repeat(64), guest = '1'.repeat(64), stranger = '2'.repeat(64);
-async function submit(env, action, token, body) {
-  const response = await worker.fetch(new Request('https://stride.example/api/races/' + action, {
+async function submit(env, action, token, body, route = 'races') {
+  const response = await worker.fetch(new Request('https://stride.example/api/' + route + '/' + action, {
     method: 'POST', headers: {'authorization': 'Bearer ' + token, 'content-type': 'application/json'},
     body: JSON.stringify(body),
   }), env);
   return {status: response.status, body: await response.json()};
 }
 const player = {code, name: 'Haru Urara', style: 'steady'};
+
+const roomHost = {...player, nickname: 'Walker', umaId: 'haru-urara'};
+const roomGuest = {...player, nickname: 'Sprinter', name: 'Tokai Teio', umaId: 'tokai-teio'};
+const room = (env, action, token, input = {code}) => submit(env, action, token, input, 'rooms');
+
+test('room reveals both profiles and waits for the host to start once', async () => {
+  const {env} = fixture();
+  assert.equal((await room(env, 'create', host, player)).status, 400);
+  assert.equal((await room(env, 'create', host, roomHost)).status, 200);
+  assert.equal((await room(env, 'start', host)).status, 409);
+  assert.equal((await submit(env, 'join', guest, player)).status, 404);
+  const joined = await room(env, 'join', guest, roomGuest);
+  assert.equal(joined.status, 200);
+  assert.equal(joined.body.host.nickname, 'Walker');
+  assert.equal(joined.body.guest.nickname, 'Sprinter');
+  assert.equal(joined.body.guest.name, 'Tokai Teio');
+  assert.equal(joined.body.guest.umaId, 'tokai-teio');
+  assert.equal(joined.body.host.milliseconds, null);
+  assert.equal(joined.body.guest.milliseconds, null);
+  assert.equal(joined.body.winner, null);
+  assert.equal((await room(env, 'status', stranger)).status, 403);
+  assert.equal((await room(env, 'join', stranger, roomGuest)).status, 409);
+  assert.equal((await room(env, 'start', guest)).status, 403);
+  const [first, retry] = await Promise.all([room(env, 'start', host), room(env, 'start', host)]);
+  assert.equal(first.status, 200);
+  assert.ok(first.body.winner);
+  assert.ok(first.body.host.milliseconds > 0);
+  assert.deepEqual(first, retry);
+  assert.deepEqual((await room(env, 'status', guest)).body, {...first.body, role: 'guest'});
+  assert.equal((await room(env, 'leave', guest)).body.cancelled, false);
+});
+
+test('leaving before the start closes the room for both players', async () => {
+  const {env} = fixture();
+  await room(env, 'create', host, roomHost);
+  await room(env, 'join', guest, roomGuest);
+  assert.equal((await room(env, 'leave', stranger)).status, 403);
+  const left = await room(env, 'leave', guest);
+  assert.equal(left.status, 200);
+  assert.equal(left.body.cancelled, true);
+  assert.equal((await room(env, 'status', host)).body.cancelled, true);
+  assert.equal((await room(env, 'start', host)).body.winner, null);
+  assert.deepEqual(await room(env, 'leave', guest), left);
+});
 
 test('host and friend can retrieve the same persisted race; retries do not reroll', async () => {
   const {env} = fixture();
