@@ -48,6 +48,7 @@ CREATE TABLE RaceLog (
   tier TEXT NOT NULL,
   uma_id TEXT NOT NULL REFERENCES Uma(id),
   places TEXT NOT NULL,
+  distance TEXT,
   PRIMARY KEY (day, slot)
 );
 
@@ -92,7 +93,7 @@ CREATE TABLE CupBest (
 
 CREATE TABLE CupLegRecord (
   uma_id TEXT NOT NULL REFERENCES Uma(id),
-  leg INTEGER NOT NULL CHECK (leg BETWEEN 0 AND 2),
+  leg INTEGER NOT NULL CHECK (leg BETWEEN 0 AND 3),
   best_ms INTEGER NOT NULL,
   last_ms INTEGER NOT NULL,
   PRIMARY KEY (uma_id, leg)

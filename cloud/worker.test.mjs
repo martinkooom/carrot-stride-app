@@ -13,6 +13,7 @@ function fixture() {
   db.exec(readFileSync(new URL('./migrations/0001_invite_races.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./migrations/0002_race_apples.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./migrations/0003_leaderboard.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('./migrations/0004_race_distances_and_uma_stats.sql', import.meta.url), 'utf8'));
   const RACES = {
     prepare(sql) {
       return {
@@ -42,6 +43,7 @@ test('host and friend can retrieve the same persisted race; retries do not rerol
   const {env} = fixture();
   const created = await submit(env, 'create', host, {...player, apple: true});
   assert.equal(created.status, 200);
+  assert.equal(created.body.meters, 1600);
   assert.equal(created.body.guest, null);
   const joined = await submit(env, 'join', guest, {...player, name: 'Gold Ship', style: 'front'});
   assert.equal(joined.status, 200);
@@ -52,6 +54,17 @@ test('host and friend can retrieve the same persisted race; retries do not rerol
   const finished = await submit(env, 'status', host, {code});
   assert.equal(finished.body.winner, joined.body.winner);
   assert.deepEqual((await submit(env, 'join', guest, {...player, name: 'Tokai Teio'})).body, joined.body);
+});
+
+test('invite creation validates distance and both runners use the host distance', async () => {
+  const {env} = fixture();
+  assert.equal((await submit(env, 'create', host, {...player, meters: 1800})).status, 400);
+  const created = await submit(env, 'create', host, {...player, meters: 2800});
+  assert.equal(created.body.meters, 2800);
+  const joined = await submit(env, 'join', guest, {...player, meters: 1200});
+  assert.equal(joined.body.meters, 2800);
+  assert.ok(joined.body.host.milliseconds > 160000);
+  assert.ok(joined.body.guest.milliseconds > 160000);
 });
 
 test('one slot, invite privacy and expiry', async () => {
@@ -97,6 +110,10 @@ test('leaderboard sorts both categories and a player can update or remove their 
   assert.deepEqual(Object.keys(steps[0]).sort(), Object.keys(entry).sort());
   assert.equal(steps[0].lifetime_steps, 26000);
   assert.deepEqual((await send('GET', '', null, 'power')).data.entries.map(row => row.nickname), ['Runner', 'Walker']);
+  const uma_stats = {spd: 100, sta: 90, pwr: 80, guts: 70, wit: 110};
+  assert.equal((await send('PUT', host, {...entry, uma_stats: {...uma_stats, wit: 111}})).status, 400);
+  assert.equal((await send('PUT', host, {...entry, uma_stats})).status, 200);
+  assert.deepEqual((await send('GET', '')).data.entries[0].uma_stats, uma_stats);
   assert.equal((await send('DELETE', stranger)).status, 200);
   assert.equal((await send('GET', '')).data.entries.length, 2);
   assert.equal((await send('DELETE', host)).status, 200);

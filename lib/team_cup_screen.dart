@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import 'rules.dart';
+import 'skills.dart';
 import 'store.dart';
 import 'stride_ui.dart';
 import 'team_cup.dart';
@@ -19,7 +20,8 @@ class TeamCupScreen extends StatefulWidget {
 class _TeamCupScreenState extends State<TeamCupScreen> {
   final _scroll = ScrollController();
   late final _lineup = [...widget.team];
-  late final Future<int?> _savedBest = widget.store.cupBestScore();
+  late Future<int?> _savedBest = widget.store.cupBestScore();
+  RaceDistance _excluded = RaceDistance.medium;
   CupResult? _result;
   bool _busy = false;
   String? _error;
@@ -44,9 +46,15 @@ class _TeamCupScreenState extends State<TeamCupScreen> {
       _error = null;
     });
     try {
-      final result = await widget.store.enterStarterCup(List.of(_lineup));
+      final result = await widget.store.enterStarterCup(
+        List.of(_lineup),
+        excluded: _excluded,
+      );
       if (mounted) {
-        setState(() => _result = result);
+        setState(() {
+          _result = result;
+          _savedBest = Future.value(result.bestScore);
+        });
         if (_scroll.hasClients) _scroll.jumpTo(0);
       }
     } catch (error) {
@@ -81,7 +89,7 @@ class _TeamCupScreenState extends State<TeamCupScreen> {
               final best = _result?.bestScore ?? snapshot.data;
               return Text(
                 best == null
-                    ? 'Sprint · Mile · Long'
+                    ? 'Choose three distances'
                     : 'Best team score · $best / 12',
               );
             },
@@ -98,7 +106,34 @@ class _TeamCupScreenState extends State<TeamCupScreen> {
             'Assign one Uma to each leg. Finishing 1st through 4th earns 4, 3, 2, or 1 point.',
           ),
           const SizedBox(height: 12),
-          for (final (index, course) in starterCupCourses.indexed)
+          DropdownButtonFormField<RaceDistance>(
+            initialValue: _excluded,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Cup distances'),
+            items: [
+              for (final omitted in RaceDistance.values)
+                DropdownMenuItem(
+                  value: omitted,
+                  child: Text(
+                    starterCupCoursesFor(
+                      omitted,
+                    ).map(cupDistanceLabel).join(' · '),
+                  ),
+                ),
+            ],
+            onChanged: _busy
+                ? null
+                : (value) {
+                    if (value == null) return;
+                    setState(() {
+                      _excluded = value;
+                      _result = null;
+                      _error = null;
+                    });
+                  },
+          ),
+          const SizedBox(height: 12),
+          for (final (index, course) in starterCupCoursesFor(_excluded).indexed)
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(12),

@@ -6,6 +6,18 @@ const starterCupCourses = [
   RaceCourse('Meadow Mile', 1600, 77, [3, 2, 3, 1, 1]),
   RaceCourse('Ridgeline Run', 3000, 90, [1, 4, 1, 2, 2]),
 ];
+const _cupCourses = [
+  ...starterCupCourses,
+  RaceCourse('Paddock Circuit', 2200, 84, [2, 3, 2, 2, 1]),
+];
+
+List<RaceCourse> starterCupCoursesFor(RaceDistance excluded) =>
+    _cupCourses
+        .where((course) => RaceDistance.forMeters(course.meters) != excluded)
+        .toList()
+      ..sort((first, second) => first.meters.compareTo(second.meters));
+
+int cupCourseRecordKey(RaceCourse course) => _cupCourses.indexOf(course);
 
 typedef CupStanding = ({String name, int points, bool player});
 typedef CupLeg = ({String umaId, RaceHeat heat, int? previousMs, int bestMs});
@@ -13,12 +25,7 @@ typedef CupSummary = ({List<CupStanding> standings, bool won, int score});
 typedef CupResult = ({List<CupLeg> legs, CupSummary summary, int bestScore});
 
 String cupDistanceLabel(RaceCourse course) =>
-    switch (RaceDistance.forMeters(course.meters)) {
-      RaceDistance.sprint => 'Sprint',
-      RaceDistance.mile => 'Mile',
-      RaceDistance.medium => 'Medium',
-      RaceDistance.long => 'Long',
-    };
+    RaceDistance.forMeters(course.meters).title;
 
 CupSummary scoreCup(List<RaceHeat> heats) {
   final scores = <(String, bool), int>{};

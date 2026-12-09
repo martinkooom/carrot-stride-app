@@ -5,6 +5,7 @@ import 'package:sqflite/sqflite.dart';
 import 'garden.dart';
 import 'aptitudes.dart';
 import 'team_cup.dart';
+import 'skills.dart';
 import 'missions.dart';
 import 'career.dart';
 import 'races.dart';
@@ -25,7 +26,7 @@ class GameStore {
         await getDatabasesPath(),
         debug ? 'stride-debug.db' : 'stride.db',
       ),
-      version: 12,
+      version: 13,
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) await _migrateGateSave(db);
         if (oldVersion < 3) {
@@ -160,6 +161,24 @@ class GameStore {
                   .singleWhere((s) => s.startsWith('CREATE TABLE $table ')),
             );
           }
+        }
+        if (oldVersion >= 3 && oldVersion < 13) {
+          await db.execute('ALTER TABLE RaceLog ADD COLUMN distance TEXT');
+        }
+        if (oldVersion == 12) {
+          await db.execute(
+            'ALTER TABLE CupLegRecord RENAME TO OldCupLegRecord',
+          );
+          await db.execute(
+            schema
+                .split(';')
+                .map((s) => s.trim())
+                .singleWhere((s) => s.startsWith('CREATE TABLE CupLegRecord ')),
+          );
+          await db.execute(
+            'INSERT INTO CupLegRecord SELECT * FROM OldCupLegRecord',
+          );
+          await db.execute('DROP TABLE OldCupLegRecord');
         }
       },
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
@@ -414,24 +433,28 @@ class GameStore {
     whereArgs: [id],
   )).isNotEmpty;
 
-  Future<CupResult> enterStarterCup(List<String> lineup) => db.transaction((
-    tx,
-  ) async {
+  Future<CupResult> enterStarterCup(
+    List<String> lineup, {
+    RaceDistance excluded = RaceDistance.medium,
+  }) => db.transaction((tx) async {
     final equipped = equippedUmaIds(await player(tx)).toSet();
-    if (lineup.length != starterCupCourses.length ||
-        lineup.toSet().length != starterCupCourses.length ||
+    final courses = starterCupCoursesFor(excluded);
+    if (lineup.length != courses.length ||
+        lineup.toSet().length != courses.length ||
         !equipped.containsAll(lineup)) {
       throw StateError('Equip three Umas and assign one to each cup leg.');
     }
     final legs = <CupLeg>[];
     for (final (index, id) in lineup.indexed) {
+      final course = courses[index];
+      final courseKey = cupCourseRecordKey(course);
       final owned = (await tx.query(
         'Uma',
         where: 'id = ?',
         whereArgs: [id],
       )).single;
       final heat = runRaceHeat(
-        starterCupCourses[index],
+        course,
         umaById(id),
         [for (final stat in statKeys) owned[stat] as int],
         rng,
@@ -443,13 +466,13 @@ class GameStore {
       final records = await tx.query(
         'CupLegRecord',
         where: 'uma_id = ? AND leg = ?',
-        whereArgs: [id, index],
+        whereArgs: [id, courseKey],
       );
       final record = records.isEmpty ? null : records.single;
       final bestMs = min(timeMs, record?['best_ms'] as int? ?? timeMs);
       await tx.insert('CupLegRecord', {
         'uma_id': id,
-        'leg': index,
+        'leg': courseKey,
         'best_ms': bestMs,
         'last_ms': timeMs,
       }, conflictAlgorithm: ConflictAlgorithm.replace);
@@ -494,63 +517,66 @@ class GameStore {
       RaceTier.values.byName(row['tier'] as String),
   };
 
-  Future<RaceResult> enterRace(RaceTier tier, DateTime now, {Crop? food}) =>
-      db.transaction((tx) async {
-        final attempts = await racesOn(tx, now);
-        if (attempts.length >= dailyRaceLimit) {
-          throw StateError('All three races have been used today.');
-        }
-        final row = await player(tx);
-        final id = row['active'] as String;
-        final uma = umaById(id);
-        final owned = (await tx.query(
-          'Uma',
-          where: 'id = ?',
-          whereArgs: [id],
-        )).single;
-        if (food != null) {
-          if (food.isTrainingFood) throw ArgumentError.value(food);
-          await _spendCrop(tx, food);
-        }
-        final result = runRace(
-          tier,
-          uma,
-          [for (final stat in statKeys) owned[stat] as int],
-          rng,
-          foodPercent: food?.racePercent ?? 0,
-          bond: bondLevel(owned['bond_steps'] as int),
-          aptitudes: aptitudeGrades(
-            uma.id,
-            owned['aptitude_grades'] as String?,
-          ),
-        );
-        if (result.rewards.isNotEmpty) {
-          await tx.update(
-            'Uma',
-            {
-              for (final reward in result.rewards.entries)
-                reward.key: (owned[reward.key] as int) + reward.value,
-            },
-            where: 'id = ?',
-            whereArgs: [id],
-          );
-        }
-        await tx.insert('RaceLog', {
-          'day': dayKey(now),
-          'slot': attempts.length + 1,
-          'tier': tier.name,
-          'uma_id': id,
-          'places': result.heats.map((heat) => heat.place).join(','),
-        });
-        if (earnsCareerTrophy(tier, result.heats.map((heat) => heat.place))) {
-          await tx.insert('UmaTrophy', {
-            'uma_id': id,
-            'tier': tier.name,
-            'won_day': dayKey(now),
-          }, conflictAlgorithm: ConflictAlgorithm.ignore);
-        }
-        return result;
-      });
+  Future<RaceResult> enterRace(
+    RaceTier tier,
+    DateTime now, {
+    Crop? food,
+    RaceDistance? distance,
+  }) => db.transaction((tx) async {
+    final attempts = await racesOn(tx, now);
+    if (attempts.length >= dailyRaceLimit) {
+      throw StateError('All three races have been used today.');
+    }
+    final row = await player(tx);
+    final id = row['active'] as String;
+    final uma = umaById(id);
+    final owned = (await tx.query(
+      'Uma',
+      where: 'id = ?',
+      whereArgs: [id],
+    )).single;
+    if (food != null) {
+      if (food.isTrainingFood) throw ArgumentError.value(food);
+      await _spendCrop(tx, food);
+    }
+    final result = runRace(
+      tier,
+      uma,
+      [for (final stat in statKeys) owned[stat] as int],
+      rng,
+      foodPercent: food?.racePercent ?? 0,
+      bond: bondLevel(owned['bond_steps'] as int),
+      distance: distance,
+      aptitudes: aptitudeGrades(uma.id, owned['aptitude_grades'] as String?),
+    );
+    if (result.rewards.isNotEmpty) {
+      await tx.update(
+        'Uma',
+        {
+          for (final reward in result.rewards.entries)
+            reward.key: (owned[reward.key] as int) + reward.value,
+        },
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+    }
+    await tx.insert('RaceLog', {
+      'day': dayKey(now),
+      'slot': attempts.length + 1,
+      'tier': tier.name,
+      'uma_id': id,
+      'places': result.heats.map((heat) => heat.place).join(','),
+      'distance': distance?.name,
+    });
+    if (earnsCareerTrophy(tier, result.heats.map((heat) => heat.place))) {
+      await tx.insert('UmaTrophy', {
+        'uma_id': id,
+        'tier': tier.name,
+        'won_day': dayKey(now),
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+    }
+    return result;
+  });
 
   Future<Set<String>> claimedMissions(DatabaseExecutor sql, String day) async =>
       {

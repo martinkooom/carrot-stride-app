@@ -52,6 +52,7 @@ typedef OnlineEntry = ({
   String name,
   String style,
   bool apple,
+  int meters,
 });
 typedef OnlineRunner = ({
   String name,
@@ -61,6 +62,7 @@ typedef OnlineRunner = ({
 });
 typedef OnlineResult = ({
   String role,
+  int meters,
   OnlineRunner host,
   OnlineRunner? guest,
   String? winner,
@@ -99,6 +101,7 @@ class OnlineSave {
               name: data['name'] as String,
               style: data['style'] as String,
               apple: data['apple'] as bool? ?? false,
+              meters: data['meters'] as int? ?? 1600,
             ),
     );
   }
@@ -116,6 +119,7 @@ class OnlineSave {
                 'name': entry.name,
                 'style': entry.style,
                 'apple': entry.apple,
+                'meters': entry.meters,
               }),
       }, conflictAlgorithm: ConflictAlgorithm.replace);
 }
@@ -139,6 +143,7 @@ class OnlineRaceApi {
           'name': entry.name,
           'style': entry.style,
           'apple': entry.apple,
+          if (entry.action == 'create') 'meters': entry.meters,
         }),
       );
       final response = await request.close().timeout(
@@ -162,6 +167,7 @@ class OnlineRaceApi {
       );
       return (
         role: data['role'] as String,
+        meters: data['meters'] as int? ?? 1600,
         host: runner(data['host'] as Map<String, dynamic>),
         guest: data['guest'] == null
             ? null

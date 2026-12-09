@@ -6,6 +6,28 @@ import 'package:carrot_stride/skills.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test(
+    'every daily tier offers each distance, including all Triple Crown heats',
+    () {
+      for (final tier in RaceTier.values) {
+        for (final distance in RaceDistance.values) {
+          final uma = catalog.first;
+          final result = runRace(
+            tier,
+            uma,
+            uma.base,
+            Random(42),
+            distance: distance,
+          );
+          expect(result.heats.length, tier.courses.length);
+          for (final heat in result.heats) {
+            expect(RaceDistance.forMeters(heat.course.meters), distance);
+            expect(heat.course.weights, distance.weights);
+          }
+        }
+      }
+    },
+  );
   test('race coach targets a trainable weakness weighted by the course', () {
     final uma = catalog.first;
     const sprint = RaceCourse('Sprint', 1200, 100, [5, 1, 2, 1, 1]);

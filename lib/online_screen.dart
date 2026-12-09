@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import 'garden.dart';
 import 'online_race.dart';
+import 'skills.dart';
 import 'store.dart';
 import 'stride_ui.dart';
 
@@ -29,6 +30,7 @@ class _OnlineRaceScreenState extends State<OnlineRaceScreen> {
   OnlineEntry? _entry;
   OnlineResult? _result;
   String _style = 'steady';
+  RaceDistance _distance = RaceDistance.mile;
   String? _error;
   bool _busy = false;
   bool _apple = false;
@@ -93,6 +95,7 @@ class _OnlineRaceScreenState extends State<OnlineRaceScreen> {
       name: widget.umaName,
       style: _style,
       apple: _apple,
+      meters: _distance.standardMeters,
     );
     await _save!.put(uri.origin, entry);
     _entry = entry;
@@ -123,6 +126,7 @@ class _OnlineRaceScreenState extends State<OnlineRaceScreen> {
       name: entry.name,
       style: entry.style,
       apple: entry.apple,
+      meters: result.meters,
     );
     await _save!.put(server.origin, sent);
     _entry = sent;
@@ -185,10 +189,7 @@ class _OnlineRaceScreenState extends State<OnlineRaceScreen> {
               ),
             ),
           if (_save != null && entry == null) ...[
-            Text(
-              '${widget.umaName} · 1,600 m',
-              style: theme.textTheme.titleLarge,
-            ),
+            Text(widget.umaName, style: theme.textTheme.titleLarge),
             const Text(
               'Choose a race style. Both runners use balanced preset stats.',
             ),
@@ -209,6 +210,31 @@ class _OnlineRaceScreenState extends State<OnlineRaceScreen> {
                   : (value) => setState(() => _apple = value),
             ),
             const SizedBox(height: 16),
+            if (!_joining) ...[
+              DropdownButtonFormField<RaceDistance>(
+                initialValue: _distance,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Race distance'),
+                items: [
+                  for (final option in RaceDistance.values)
+                    DropdownMenuItem(
+                      value: option,
+                      child: Text(
+                        '${option.title} · ${strideNumber(option.standardMeters)} m',
+                      ),
+                    ),
+                ],
+                onChanged: _busy
+                    ? null
+                    : (value) {
+                        if (value != null) setState(() => _distance = value);
+                      },
+              ),
+              const SizedBox(height: 12),
+            ] else ...[
+              const Text('The host chooses the distance.'),
+              const SizedBox(height: 12),
+            ],
             DropdownButtonFormField<String>(
               isExpanded: true,
               initialValue: _style,
@@ -260,6 +286,10 @@ class _OnlineRaceScreenState extends State<OnlineRaceScreen> {
             const SizedBox(height: 12),
             Text('Invite code', style: theme.textTheme.titleMedium),
             SelectableText(entry.code, style: theme.textTheme.headlineMedium),
+            if (result != null)
+              Text(
+                '${RaceDistance.forMeters(result.meters).title} · ${strideNumber(result.meters)} m',
+              ),
             if (result?.role == 'host' && result?.guest == null) ...[
               const Text(
                 'Send this code to your friend. The invite is available for seven days.',

@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:sqflite/sqflite.dart';
 
 import 'online_race.dart';
+import 'rules.dart';
 import 'store.dart';
 import 'stride_ui.dart';
 
@@ -20,7 +21,7 @@ class LeaderboardScreen extends StatefulWidget {
 
   final GameStore store;
   final int steps;
-  final ({String name, int level, int power}) bestUma;
+  final ({String name, int level, int power, Map<String, int> stats}) bestUma;
 
   @override
   State<LeaderboardScreen> createState() => _LeaderboardScreenState();
@@ -139,6 +140,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
         'uma_name': widget.bestUma.name,
         'uma_level': widget.bestUma.level,
         'uma_power': widget.bestUma.power,
+        'uma_stats': widget.bestUma.stats,
       },
     );
     await _refresh();
@@ -191,7 +193,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
             childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
             children: [
               const Text(
-                'Publishing shares your nickname, lifetime steps, and best Uma with other players. Rankings use player-reported totals.',
+                'Publishing shares your nickname, lifetime steps, and your best Uma’s level, power, and stats. Rankings use player-reported totals.',
               ),
               const SizedBox(height: 10),
               TextField(
@@ -234,8 +236,24 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                   ListTile(
                     leading: StridePill('#${index + 1}'),
                     title: Text(row['nickname'] as String),
-                    subtitle: Text(
-                      '${row['uma_name']} · Level ${row['uma_level']}',
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('${row['uma_name']} · Level ${row['uma_level']}'),
+                        if (_power)
+                          if (row['uma_stats'] case final Map stats)
+                            Wrap(
+                              spacing: 8,
+                              children: [
+                                for (final stat in statKeys)
+                                  Text('${stat.toUpperCase()} ${stats[stat]}'),
+                              ],
+                            )
+                          else
+                            const Text(
+                              'Stats appear after the player updates their score.',
+                            ),
+                      ],
                     ),
                     trailing: Text(
                       strideNumber(

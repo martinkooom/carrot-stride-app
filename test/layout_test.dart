@@ -95,6 +95,7 @@ void main() {
           food: Crop.mint,
           foodStock: const {Crop.apple: 1, Crop.mint: 1, Crop.blueberries: 1},
           onFood: (_) {},
+          onDistance: (_) {},
           onEnter: (tier) => selected = tier,
         ),
       ),

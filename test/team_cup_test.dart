@@ -2,10 +2,17 @@ import 'dart:math';
 
 import 'package:carrot_stride/races.dart';
 import 'package:carrot_stride/rules.dart';
+import 'package:carrot_stride/skills.dart';
 import 'package:carrot_stride/team_cup.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('Cup can include Medium without reusing the existing records', () {
+    final distances = starterCupCoursesFor(RaceDistance.sprint);
+    expect(distances.map(cupDistanceLabel), ['Mile', 'Medium', 'Long']);
+    expect(distances.map(cupCourseRecordKey), [1, 3, 2]);
+    expect(starterCupCoursesFor(RaceDistance.medium), starterCupCourses);
+  });
   test('cup points combine three different Umas into one team score', () {
     final heats = [
       for (final (index, course) in starterCupCourses.indexed)

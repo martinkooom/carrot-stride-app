@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'aptitudes.dart';
 import 'garden.dart';
 import 'races.dart';
+import 'skills.dart';
 import 'stride_ui.dart';
 
 class RaceMenu extends StatelessWidget {
@@ -19,17 +20,24 @@ class RaceMenu extends StatelessWidget {
     required this.foodStock,
     required this.onFood,
     required this.onEnter,
+    required this.onDistance,
+    this.distance,
   });
 
   final String umaName;
   final int power;
   final List<AptitudeGrade> aptitudes;
-  final List<({RaceTier tier, String umaName, String places})> attempts;
+  final List<
+    ({RaceTier tier, String umaName, String places, RaceDistance? distance})
+  >
+  attempts;
   final bool busy;
   final Crop? food;
   final Map<Crop, int> foodStock;
   final ValueChanged<Crop?> onFood;
   final ValueChanged<RaceTier> onEnter;
+  final RaceDistance? distance;
+  final ValueChanged<RaceDistance?> onDistance;
 
   @override
   Widget build(BuildContext context) {
@@ -82,9 +90,33 @@ class RaceMenu extends StatelessWidget {
           onChanged: busy || remaining <= 0 ? null : onFood,
         ),
         const SizedBox(height: 14),
+        DropdownButtonFormField<String>(
+          key: ValueKey(distance),
+          initialValue: distance?.name ?? 'original',
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Race distance'),
+          items: [
+            const DropdownMenuItem(
+              value: 'original',
+              child: Text('Original courses'),
+            ),
+            for (final option in RaceDistance.values)
+              DropdownMenuItem(value: option.name, child: Text(option.title)),
+          ],
+          onChanged: busy
+              ? null
+              : (value) => onDistance(
+                  value == null || value == 'original'
+                      ? null
+                      : RaceDistance.values.byName(value),
+                ),
+        ),
+        const SizedBox(height: 12),
         Text('Choose an event', style: theme.textTheme.titleMedium),
         const SizedBox(height: 8),
-        for (final tier in RaceTier.values)
+        for (final (tier, courses) in RaceTier.values.map(
+          (tier) => (tier, tier.coursesFor(distance)),
+        ))
           Card(
             child: Padding(
               padding: const EdgeInsets.all(14),
@@ -114,16 +146,16 @@ class RaceMenu extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    tier.courses.length == 1
-                        ? '${tier.courses.single.meters} m · ${tier.recommendedPower} suggested power'
+                    courses.length == 1
+                        ? '${courses.single.meters} m · ${tier.recommendedPower} suggested power'
                         : '3 heats · Win all 3 · ${tier.recommendedPower} suggested power',
                   ),
                   const SizedBox(height: 8),
-                  if (tier.courses.length == 1)
+                  if (courses.length == 1)
                     _AptitudeSummary(
                       fit: RaceAptitude.forCourse(
                         aptitudes,
-                        tier.courses.single.meters,
+                        courses.single.meters,
                       ),
                     )
                   else
@@ -132,7 +164,7 @@ class RaceMenu extends StatelessWidget {
                       expandedCrossAxisAlignment: CrossAxisAlignment.start,
                       title: const Text('Aptitudes by heat'),
                       children: [
-                        for (final course in tier.courses)
+                        for (final course in courses)
                           Padding(
                             padding: const EdgeInsets.only(bottom: 8),
                             child: _AptitudeSummary(
@@ -178,7 +210,13 @@ class RaceMenu extends StatelessWidget {
                 for (final attempt in attempts)
                   ListTile(
                     leading: const Icon(Icons.flag_outlined),
-                    title: Text(attempt.tier.label),
+                    title: Text(
+                      [
+                        attempt.tier.label,
+                        if (attempt.distance case final RaceDistance variant)
+                          variant.title,
+                      ].join(' · '),
+                    ),
                     subtitle: Text(
                       '${attempt.umaName} · Finished ${attempt.places}',
                     ),

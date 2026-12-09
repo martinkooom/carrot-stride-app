@@ -1,5 +1,6 @@
 const lifetimeSeconds = 7 * 86400;
 const invitePattern = /^[A-HJ-NP-Z2-9]{10}$/;
+const raceDistances = new Set([1200, 1600, 2200, 2800]);
 const styles = new Map([
   ['front', [70, 54, 56]],
   ['steady', [60, 60, 60]],
@@ -38,11 +39,11 @@ async function body(request) {
   }
 }
 
-function time(style, apple) {
+function time(style, apple, meters) {
   const draws = crypto.getRandomValues(new Uint16Array(3));
   return Math.round(styles.get(style).reduce((sum, pace, i) => {
     const speed = 10 + Math.sqrt(pace * (apple ? 1.10 : 1)) * 0.62;
-    return sum + (1600 / 3) / (speed * (0.95 + draws[i] / 655350));
+    return sum + (meters / 3) / (speed * (0.95 + draws[i] / 655350));
   }, 0) * 1000);
 }
 
@@ -51,6 +52,7 @@ function state(row, role) {
     role,
     code: row.code,
     expires: row.expires,
+    meters: row.meters,
     host: {name: row.host_name, style: row.host_style, milliseconds: row.host_time, apple: row.host_apple === 1},
     guest: row.guest_token
       ? {name: row.guest_name, style: row.guest_style, milliseconds: row.guest_time, apple: row.guest_apple === 1}
@@ -78,8 +80,10 @@ async function onlineRace(request, db, action) {
   }
 
   if (action === 'create') {
-    await db.prepare('INSERT OR IGNORE INTO invite_races (code, host_token, host_name, host_style, expires, host_apple) VALUES (?,?,?,?,?,?)')
-      .bind(code, token, name.trim(), style, timestamp + lifetimeSeconds, apple).run();
+    const meters = input.meters === undefined ? 1600 : input.meters;
+    if (!raceDistances.has(meters)) return error('Choose a supported race distance.', 400);
+    await db.prepare('INSERT OR IGNORE INTO invite_races (code, host_token, host_name, host_style, expires, host_apple, meters) VALUES (?,?,?,?,?,?,?)')
+      .bind(code, token, name.trim(), style, timestamp + lifetimeSeconds, apple, meters).run();
     const row = await select();
     return row?.host_token === token
       ? state(row, 'host') : error('This code is taken. Create a new code.', 409);
@@ -94,7 +98,7 @@ async function onlineRace(request, db, action) {
 
   const joined = await db.prepare(
     'UPDATE invite_races SET guest_token=?, guest_name=?, guest_style=?, guest_apple=?, host_time=?, guest_time=? WHERE code=? AND expires>? AND guest_token IS NULL RETURNING *',
-  ).bind(token, name.trim(), style, apple, time(race.host_style, race.host_apple === 1), time(style, apple === 1), code, timestamp).first();
+  ).bind(token, name.trim(), style, apple, time(race.host_style, race.host_apple === 1, race.meters), time(style, apple === 1, race.meters), code, timestamp).first();
   if (joined) return state(joined, 'guest');
   const current = await select();
   return current?.guest_token === token
@@ -104,16 +108,18 @@ async function onlineRace(request, db, action) {
 const leaderboardName = value =>
   typeof value === 'string' && /^[\p{L}\p{M}0-9 .’'-]{1,32}$/u.test(value) && value.trim();
 const boundedInteger = (value, min, max) => Number.isSafeInteger(value) && value >= min && value <= max;
+const statKeys = ['spd', 'sta', 'pwr', 'guts', 'wit'];
 
 async function leaderboard(request, db) {
   if (request.method === 'GET') {
     const sort = new URL(request.url).searchParams.get('sort');
-    const columns = 'nickname, lifetime_steps, uma_name, uma_level, uma_power';
+    const columns = 'nickname, lifetime_steps, uma_name, uma_level, uma_power, uma_stats';
     const statements = sort === 'power'
       ? 'uma_power DESC, updated_at, player_key'
       : 'lifetime_steps DESC, updated_at, player_key';
     const {results} = await db.prepare(`SELECT ${columns} FROM leaderboard ORDER BY ${statements} LIMIT 50`).all();
-    return json({entries: results});
+    return json({entries: results.map(({uma_stats, ...row}) =>
+      uma_stats == null ? row : {...row, uma_stats: JSON.parse(uma_stats)})});
   }
   if (!['PUT', 'DELETE'].includes(request.method)) return error('Method not allowed.', 405);
   const token = await bearerHash(request);
@@ -129,15 +135,24 @@ async function leaderboard(request, db) {
       !boundedInteger(entry.uma_power, 0, 5000)) {
     return error('Use a nickname of up to 32 letters, numbers, spaces, or name punctuation.', 400);
   }
+  let stats = null;
+  if (entry.uma_stats !== undefined) {
+    const values = entry.uma_stats;
+    if (!values || statKeys.some(key => !boundedInteger(values[key], 0, 1000)) ||
+        statKeys.reduce((sum, key) => sum + values[key], 0) !== entry.uma_power) {
+      return error('Uma stats must match the published power.', 400);
+    }
+    stats = JSON.stringify(Object.fromEntries(statKeys.map(key => [key, values[key]])));
+  }
   await db.prepare(`
-    INSERT INTO leaderboard (player_key, nickname, lifetime_steps, uma_name, uma_level, uma_power, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO leaderboard (player_key, nickname, lifetime_steps, uma_name, uma_level, uma_power, uma_stats, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(player_key) DO UPDATE SET nickname=excluded.nickname,
       lifetime_steps=excluded.lifetime_steps, uma_name=excluded.uma_name,
-      uma_level=excluded.uma_level, uma_power=excluded.uma_power,
+      uma_level=excluded.uma_level, uma_power=excluded.uma_power, uma_stats=excluded.uma_stats,
       updated_at=excluded.updated_at
   `).bind(token, entry.nickname.trim(), entry.lifetime_steps, entry.uma_name.trim(),
-    entry.uma_level, entry.uma_power, now()).run();
+    entry.uma_level, entry.uma_power, stats, now()).run();
   return json({ok: true});
 }
 

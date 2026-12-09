@@ -49,6 +49,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
   Map<Crop, int> _gardenStock = {};
   List<GardenPlant> _gardenPlants = [];
   Crop? _raceFood;
+  RaceDistance? _raceDistance;
   int _streak = 0, _screen = 0;
   String _homeSlot = 'active';
   bool _collectionTab = false, _showLocked = false, _friendTab = false;
@@ -858,6 +859,9 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
             (
               name: umaById(entry.key).name,
               level: entry.value['level'] as int,
+              stats: {
+                for (final stat in statKeys) stat: entry.value[stat] as int,
+              },
               power: power([
                 for (final stat in statKeys) entry.value[stat] as int,
               ]),
@@ -916,7 +920,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
                 color: strideAmber,
               ),
               title: const Text('Starter Cup'),
-              subtitle: const Text('Three Umas · Sprint, Mile & Long'),
+              subtitle: const Text('Three Umas · Choose three distances'),
               trailing: const Icon(Icons.chevron_right),
               onTap: _busy
                   ? null
@@ -969,6 +973,8 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
         else
           RaceMenu(
             umaName: uma.name,
+            distance: _raceDistance,
+            onDistance: (distance) => setState(() => _raceDistance = distance),
             aptitudes: aptitudeGrades(
               uma.id,
               owned['aptitude_grades'] as String?,
@@ -979,6 +985,10 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
                 (
                   tier: RaceTier.values.byName(attempt['tier'] as String),
                   umaName: umaById(attempt['uma_id'] as String).name,
+                  distance: switch (attempt['distance']) {
+                    final String name => RaceDistance.values.byName(name),
+                    _ => null,
+                  },
                   places: (attempt['places'] as String).replaceAll(',', ' → '),
                 ),
             ],
@@ -995,6 +1005,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
                 tier,
                 DateTime.now(),
                 food: _raceFood,
+                distance: _raceDistance,
               );
               _raceFood = null;
               if (!mounted) return;

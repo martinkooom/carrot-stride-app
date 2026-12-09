@@ -1,0 +1,4 @@
+ALTER TABLE invite_races ADD COLUMN meters INTEGER NOT NULL DEFAULT 1600
+  CHECK (meters IN (1200, 1600, 2200, 2800));
+
+ALTER TABLE leaderboard ADD COLUMN uma_stats TEXT;

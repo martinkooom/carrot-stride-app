@@ -66,6 +66,21 @@ enum RaceTier {
   final int recommendedPower;
   final List<int> reward;
   final List<RaceCourse> courses;
+
+  List<RaceCourse> coursesFor(RaceDistance? distance) {
+    if (distance == null) return courses;
+    return [
+      for (final (index, course) in courses.indexed)
+        RaceCourse(
+          course.name,
+          courses.length == 1
+              ? distance.standardMeters
+              : distance.heatMeters[index],
+          course.rivalRating,
+          distance.weights,
+        ),
+    ];
+  }
 }
 
 class RaceCourse {
@@ -108,9 +123,10 @@ RaceResult runRace(
   int foodPercent = 0,
   int bond = 0,
   List<AptitudeGrade>? aptitudes,
+  RaceDistance? distance,
 }) {
   final heats = [
-    for (final course in tier.courses)
+    for (final course in tier.coursesFor(distance))
       runRaceHeat(
         course,
         uma,
