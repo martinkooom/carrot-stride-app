@@ -18,6 +18,7 @@ CREATE TABLE Uma (
   training_cursor INTEGER NOT NULL DEFAULT 0,
   aptitude_grades TEXT,
   bond_steps INTEGER NOT NULL DEFAULT 0,
+  bond_half_remainder INTEGER NOT NULL DEFAULT 0 CHECK (bond_half_remainder IN (0, 1)),
   milestone_half_steps INTEGER NOT NULL DEFAULT 0,
   carrot_quarters INTEGER NOT NULL DEFAULT 0,
   bonus_remainder INTEGER NOT NULL DEFAULT 0,
@@ -101,4 +102,12 @@ CREATE TABLE CupLegRecord (
 
 CREATE TABLE CupBadge (
   uma_id TEXT PRIMARY KEY REFERENCES Uma(id)
+);
+
+CREATE TABLE UmaNeedLog (
+  day TEXT NOT NULL,
+  uma_id TEXT NOT NULL REFERENCES Uma(id),
+  progress INTEGER NOT NULL DEFAULT 0 CHECK (progress >= 0),
+  claimed INTEGER NOT NULL DEFAULT 0 CHECK (claimed IN (0, 1)),
+  PRIMARY KEY (day, uma_id)
 );

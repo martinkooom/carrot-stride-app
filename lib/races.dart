@@ -67,17 +67,16 @@ enum RaceTier {
   final List<int> reward;
   final List<RaceCourse> courses;
 
-  List<RaceCourse> coursesFor(RaceDistance? distance) {
-    if (distance == null) return courses;
+  List<RaceCourse> coursesOn(DateTime day) {
+    final dayNumber =
+        DateTime.utc(day.year, day.month, day.day).millisecondsSinceEpoch ~/
+        Duration.millisecondsPerDay;
     return [
-      for (final (index, course) in courses.indexed)
-        RaceCourse(
-          course.name,
-          courses.length == 1
-              ? distance.standardMeters
-              : distance.heatMeters[index],
-          course.rivalRating,
-          distance.weights,
+      for (final (heat, course) in courses.indexed)
+        course.atDistance(
+          RaceDistance.values[(dayNumber + index + heat) %
+              RaceDistance.values.length],
+          title: this == preOp ? 'Opening Stakes' : null,
         ),
     ];
   }
@@ -88,7 +87,21 @@ class RaceCourse {
   final String name;
   final int meters, rivalRating;
   final List<int> weights;
+
+  RaceCourse atDistance(RaceDistance distance, {String? title}) => RaceCourse(
+    title ?? name,
+    distance.standardMeters,
+    rivalRating,
+    distance.weights,
+  );
 }
+
+String raceDistanceNames(String? saved) => saved == null
+    ? ''
+    : saved
+          .split(',')
+          .map((name) => RaceDistance.values.byName(name).title)
+          .join(' / ');
 
 typedef RaceLane = ({String name, double time, bool player});
 typedef RaceHeat = ({
@@ -123,10 +136,10 @@ RaceResult runRace(
   int foodPercent = 0,
   int bond = 0,
   List<AptitudeGrade>? aptitudes,
-  RaceDistance? distance,
+  DateTime? day,
 }) {
   final heats = [
-    for (final course in tier.coursesFor(distance))
+    for (final course in day == null ? tier.courses : tier.coursesOn(day))
       runRaceHeat(
         course,
         uma,
@@ -156,6 +169,7 @@ RaceHeat runRaceHeat(
   int foodPercent = 0,
   int bond = 0,
   List<AptitudeGrade>? aptitudes,
+  List<String>? rivalNames,
 }) {
   final skill = bond >= skillBondLevel ? umaSkills[uma.id] : null;
   final aptitude = aptitudes == null
@@ -179,19 +193,16 @@ RaceHeat runRaceHeat(
     return course.meters / pace;
   }
 
+  final names = rivalNames ?? raceRivalNames(course.meters);
   final lanes = <RaceLane>[
     (
       name: uma.name,
       time: time(ability * (0.90 + random.nextDouble() * 0.20)),
       player: true,
     ),
-    for (final (name, factor) in const [
-      ('Juniper', 0.93),
-      ('Aster', 1.0),
-      ('Bramble', 1.05),
-    ])
+    for (final (index, factor) in const [0.93, 1.0, 1.05].indexed)
       (
-        name: name,
+        name: names[index],
         time: time(
           course.rivalRating * factor * (0.92 + random.nextDouble() * 0.16),
         ),
@@ -209,6 +220,14 @@ RaceHeat runRaceHeat(
     coachingTip: place == 1 ? null : raceCoachingTip(course, uma, stats),
   );
 }
+
+List<String> raceRivalNames(int meters) =>
+    switch (RaceDistance.forMeters(meters)) {
+      RaceDistance.sprint => const ['Big Arthur', 'Red Falx', 'Lord Kanaloa'],
+      RaceDistance.mile => const ['Indy Champ', 'Songline', 'Gran Alegria'],
+      RaceDistance.medium => const ['Loves Only You', 'Almond Eye', 'Equinox'],
+      RaceDistance.long => const ['Silver Sonic', 'Deep Bond', 'Justin Palace'],
+    };
 
 String raceCoachingTip(RaceCourse course, Uma uma, List<int> stats) {
   int? target;

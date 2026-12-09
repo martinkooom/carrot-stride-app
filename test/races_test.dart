@@ -7,24 +7,38 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test(
-    'every daily tier offers each distance, including all Triple Crown heats',
+    'daily tiers rotate each distance with a stable preview and three distinct Crown heats',
     () {
       for (final tier in RaceTier.values) {
-        for (final distance in RaceDistance.values) {
+        final leadDistances = <RaceDistance>{};
+        for (var offset = 0; offset < 4; offset++) {
+          final day = DateTime(2026, 12, 9 + offset);
           final uma = catalog.first;
-          final result = runRace(
-            tier,
-            uma,
-            uma.base,
-            Random(42),
-            distance: distance,
-          );
+          final result = runRace(tier, uma, uma.base, Random(42), day: day);
           expect(result.heats.length, tier.courses.length);
+          final preview = tier.coursesOn(day.add(const Duration(hours: 10)));
+          expect(
+            result.heats.map((heat) => heat.course.meters),
+            preview.map((course) => course.meters),
+          );
+          final distances = <RaceDistance>{};
           for (final heat in result.heats) {
-            expect(RaceDistance.forMeters(heat.course.meters), distance);
+            final distance = RaceDistance.forMeters(heat.course.meters);
+            distances.add(distance);
             expect(heat.course.weights, distance.weights);
+            expect(
+              heat.finish
+                  .where((lane) => !lane.player)
+                  .map((lane) => lane.name),
+              unorderedEquals(raceRivalNames(heat.course.meters)),
+            );
           }
+          expect(distances.length, result.heats.length);
+          leadDistances.add(
+            RaceDistance.forMeters(result.heats.first.course.meters),
+          );
         }
+        expect(leadDistances, RaceDistance.values.toSet());
       }
     },
   );

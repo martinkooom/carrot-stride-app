@@ -21,6 +21,7 @@ void main() {
           umaById(starterTeam[index]),
           List.filled(5, 200),
           Random(index),
+          rivalNames: starterCupRivals,
         ),
     ];
     expect(heats.map((heat) => heat.place), [1, 1, 1]);

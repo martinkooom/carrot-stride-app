@@ -23,6 +23,7 @@ import 'skills.dart';
 import 'step_calendar.dart';
 import 'stride_ui.dart';
 import 'store.dart';
+import 'uma_needs.dart';
 
 void main() => runApp(
   MaterialApp(
@@ -46,10 +47,10 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
   Map<String, GameRow> _owned = {};
   List<GameRow> _raceAttempts = [];
   Set<String> _claimedMissions = {};
+  final _umaNeeds = ValueNotifier<Map<String, UmaNeedProgress>>({});
   Map<Crop, int> _gardenStock = {};
   List<GardenPlant> _gardenPlants = [];
   Crop? _raceFood;
-  RaceDistance? _raceDistance;
   int _streak = 0, _screen = 0;
   String _homeSlot = 'active';
   bool _collectionTab = false, _showLocked = false, _friendTab = false;
@@ -198,6 +199,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
+    _umaNeeds.dispose();
     super.dispose();
   }
 
@@ -210,10 +212,12 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
     final streak = await store.streak(store.db, now);
     final attempts = await store.racesOn(store.db, now);
     final claimedMissions = await store.claimedMissions(store.db, dayKey(now));
+    final umaNeeds = await store.umaNeedsOn(now);
     final plots = await store.garden();
     final owned = {
       for (final row in await store.db.query('Uma')) row['id'] as String: row,
     };
+    if (!mounted) return;
     _now = now;
     _player = player;
     _day = day;
@@ -224,6 +228,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
     _gardenPlants = plots.plants;
     if (_raceFood != null && _stock(_raceFood!) == 0) _raceFood = null;
     _owned = owned;
+    _umaNeeds.value = umaNeeds;
   }
 
   Future<void> _run(Future<void> Function() action) async {
@@ -562,9 +567,22 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
                       'Once a stat reaches its cap, its points go to other stats.',
                     ),
                     const SizedBox(height: 12),
-                    BondGauge(steps: current['bond_steps'] as int),
+                    BondGauge(
+                      steps: current['bond_steps'] as int,
+                      halfRemainder: current['bond_half_remainder'] as int,
+                    ),
                   ],
                   if (section == 'overview' && current != null) ...[
+                    const SizedBox(height: 12),
+                    AnimatedBuilder(
+                      animation: _umaNeeds,
+                      builder: (_, _) => _umaNeedCard(
+                        uma,
+                        onClaimed: () {
+                          if (context.mounted) update(() {});
+                        },
+                      ),
+                    ),
                     const SizedBox(height: 12),
                     FilledButton.tonalIcon(
                       icon: const Icon(Icons.emoji_events_outlined),
@@ -598,6 +616,76 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
               ),
             );
           },
+        ),
+      ),
+    );
+  }
+
+  Widget _umaNeedCard(Uma uma, {VoidCallback? onClaimed}) {
+    final need = dailyUmaNeed(uma.id, _now);
+    final entry = _umaNeeds.value[uma.id];
+    final progress = entry?.progress ?? 0;
+    final claimed = entry?.claimed ?? false;
+    final complete = progress >= need.goal;
+    final owned = _owned[uma.id]!;
+    final currentBond =
+        2 * (owned['bond_steps'] as int) +
+        (owned['bond_half_remainder'] as int);
+    final rewardHalfSteps = (2 * bondTargets.last - currentBond).clamp(
+      0,
+      2 * umaNeedBondReward,
+    );
+    final reward =
+        '${strideNumber(rewardHalfSteps ~/ 2)}'
+        '${rewardHalfSteps.isOdd ? '.5' : ''}';
+    final day = _now;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Daily need · ${need.title}',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 4),
+            Text(need.instruction),
+            if (need.goal > 1) ...[
+              const SizedBox(height: 8),
+              LinearProgressIndicator(value: progress / need.goal),
+              const SizedBox(height: 4),
+              Text(
+                '${strideNumber(progress)} / ${strideNumber(need.goal)} steps',
+              ),
+            ],
+            const SizedBox(height: 8),
+            Text(
+              claimed
+                  ? 'Bond reward claimed'
+                  : rewardHalfSteps == 0
+                  ? 'Bond is maxed out'
+                  : 'Reward · +$reward bond steps',
+            ),
+            if (!claimed && complete && rewardHalfSteps > 0) ...[
+              const SizedBox(height: 8),
+              FilledButton.tonal(
+                onPressed: _busy
+                    ? null
+                    : () async {
+                        await _run(() async {
+                          final now = DateTime.now();
+                          if (dayKey(now) != dayKey(day)) {
+                            throw StateError('A new daily need is ready.');
+                          }
+                          await _store!.claimUmaNeed(uma.id, now);
+                        });
+                        onClaimed?.call();
+                      },
+                child: const Text('Claim bond'),
+              ),
+            ],
+          ],
         ),
       ),
     );
@@ -698,6 +786,8 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
             ),
           ),
         ),
+        const SizedBox(height: 8),
+        _umaNeedCard(uma),
       ],
     );
   }
@@ -924,14 +1014,17 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
               trailing: const Icon(Icons.chevron_right),
               onTap: _busy
                   ? null
-                  : () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => TeamCupScreen(
-                          store: _store!,
-                          team: equippedUmaIds(_player),
+                  : () async {
+                      await Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => TeamCupScreen(
+                            store: _store!,
+                            team: equippedUmaIds(_player),
+                          ),
                         ),
-                      ),
-                    ),
+                      );
+                      if (mounted) await _run(() async {});
+                    },
             ),
           ),
         if (_friendTab)
@@ -973,8 +1066,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
         else
           RaceMenu(
             umaName: uma.name,
-            distance: _raceDistance,
-            onDistance: (distance) => setState(() => _raceDistance = distance),
+            day: _now,
             aptitudes: aptitudeGrades(
               uma.id,
               owned['aptitude_grades'] as String?,
@@ -985,10 +1077,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
                 (
                   tier: RaceTier.values.byName(attempt['tier'] as String),
                   umaName: umaById(attempt['uma_id'] as String).name,
-                  distance: switch (attempt['distance']) {
-                    final String name => RaceDistance.values.byName(name),
-                    _ => null,
-                  },
+                  distance: raceDistanceNames(attempt['distance'] as String?),
                   places: (attempt['places'] as String).replaceAll(',', ' → '),
                 ),
             ],
@@ -1001,11 +1090,16 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
             },
             onFood: (crop) => setState(() => _raceFood = crop),
             onEnter: (tier) => _run(() async {
+              final now = DateTime.now();
+              if (dayKey(now) != dayKey(_now)) {
+                throw StateError(
+                  'The daily schedule just changed. Choose a race from the new schedule.',
+                );
+              }
               final result = await _store!.enterRace(
                 tier,
-                DateTime.now(),
+                now,
                 food: _raceFood,
-                distance: _raceDistance,
               );
               _raceFood = null;
               if (!mounted) return;

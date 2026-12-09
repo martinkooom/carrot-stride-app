@@ -115,6 +115,7 @@ typedef TrainingBonus = ({
   int xpQuarters,
   int remainder,
   int bondSteps,
+  int bondHalfRemainder,
   int carrotQuarters,
 });
 
@@ -122,30 +123,36 @@ TrainingBonus walkingBonus({
   required int steps,
   required bool active,
   required int bondSteps,
+  int bondHalfRemainder = 0,
   required int carrotQuarters,
   required int remainder,
 }) {
   final rate = active ? 4 : 2;
+  final bondRate = active ? 2 : 1;
   var left = steps;
   var scaledXp = remainder;
-  var nextBond = bondSteps;
+  var nextBond = bondSteps * 2 + bondHalfRemainder;
   var carrotLeft = carrotQuarters;
   while (left > 0) {
-    final level = bondLevel(nextBond);
-    final interval = active && level < bondTargets.length
-        ? min(left, bondTargets[level] - nextBond)
+    final level = bondLevel(nextBond ~/ 2);
+    final interval = level < bondTargets.length
+        ? min(
+            left,
+            (bondTargets[level] * 2 - nextBond + bondRate - 1) ~/ bondRate,
+          )
         : left;
     final base = interval * rate;
     final carrot = min(base, carrotLeft);
     scaledXp += base * (100 + bondXpPercent[level]) + carrot * 50;
     carrotLeft -= carrot;
-    if (active) nextBond = min(bondTargets.last, nextBond + interval);
+    nextBond = min(bondTargets.last * 2, nextBond + interval * bondRate);
     left -= interval;
   }
   return (
     xpQuarters: scaledXp ~/ 100,
     remainder: scaledXp % 100,
-    bondSteps: nextBond,
+    bondSteps: nextBond ~/ 2,
+    bondHalfRemainder: nextBond % 2,
     carrotQuarters: carrotLeft,
   );
 }

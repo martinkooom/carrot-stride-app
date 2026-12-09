@@ -6,6 +6,7 @@ const starterCupCourses = [
   RaceCourse('Meadow Mile', 1600, 77, [3, 2, 3, 1, 1]),
   RaceCourse('Ridgeline Run', 3000, 90, [1, 4, 1, 2, 2]),
 ];
+const starterCupRivals = ['Lord Kanaloa', 'Songline', 'Justin Palace'];
 const _cupCourses = [
   ...starterCupCourses,
   RaceCourse('Paddock Circuit', 2200, 84, [2, 3, 2, 2, 1]),

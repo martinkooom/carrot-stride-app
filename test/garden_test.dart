@@ -103,8 +103,43 @@ void main() {
       remainder: 0,
     );
     expect(result.xpQuarters, 2040);
-    expect(result.bondSteps, bondTargets.first);
+    expect(result.bondSteps, bondTargets.first + 500);
   });
+
+  test(
+    'bench bond keeps half steps across syncs and applies newly earned XP bonuses',
+    () {
+      final first = walkingBonus(
+        steps: 1,
+        active: false,
+        bondSteps: bondTargets.first - 1,
+        carrotQuarters: 0,
+        remainder: 0,
+      );
+      expect(first.bondSteps, bondTargets.first - 1);
+      expect(first.bondHalfRemainder, 1);
+      final next = walkingBonus(
+        steps: 51,
+        active: false,
+        bondSteps: first.bondSteps,
+        bondHalfRemainder: first.bondHalfRemainder,
+        carrotQuarters: 0,
+        remainder: first.remainder,
+      );
+      final combined = walkingBonus(
+        steps: 52,
+        active: false,
+        bondSteps: bondTargets.first - 1,
+        carrotQuarters: 0,
+        remainder: 0,
+      );
+      expect(next.bondSteps, bondTargets.first + 25);
+      expect(next.bondHalfRemainder, 0);
+      expect(first.xpQuarters + next.xpQuarters, 106);
+      expect(first.xpQuarters + next.xpQuarters, combined.xpQuarters);
+      expect(next.remainder, combined.remainder);
+    },
+  );
 
   test('shared food keeps favorite bonuses and preserves longer boosts', () {
     expect(Crop.honey.sharedBoostQuarters('haru-urara', 0), 4800);

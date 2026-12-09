@@ -2,7 +2,7 @@
 
 Carrot Stride is a Flutter walking RPG. Train Umas with real steps, browse daily totals in the monthly step calendar, earn permanent career trophies and stepping milestones, grow food in your garden, and enter offline or online invite races.
 
-[Download the signed Android APK](https://carrot-stride.carrot-stride-races-257b32.workers.dev/).
+[Download the latest signed Android APK from GitHub Releases](https://github.com/martinkooom/carrot-stride-app/releases/latest).
 
 ## Build Android
 
@@ -15,7 +15,7 @@ flutter test
 flutter build apk --release --dart-define=CARROT_SERVER=https://carrot-stride.carrot-stride-races-257b32.workers.dev
 ~~~
 
-For updates to an existing installation, sign with the same Android key. The repository has no production signing keys. The signed release is hosted separately at the download link above.
+For updates to an existing installation, sign with the same Android key. The repository has no production signing keys. The signed APK is attached to each Android release on GitHub.
 
 ## Build iPhone
 

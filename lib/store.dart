@@ -6,6 +6,7 @@ import 'garden.dart';
 import 'aptitudes.dart';
 import 'team_cup.dart';
 import 'skills.dart';
+import 'uma_needs.dart';
 import 'missions.dart';
 import 'career.dart';
 import 'races.dart';
@@ -26,7 +27,7 @@ class GameStore {
         await getDatabasesPath(),
         debug ? 'stride-debug.db' : 'stride.db',
       ),
-      version: 13,
+      version: 15,
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) await _migrateGateSave(db);
         if (oldVersion < 3) {
@@ -180,6 +181,20 @@ class GameStore {
           );
           await db.execute('DROP TABLE OldCupLegRecord');
         }
+        if (oldVersion < 14) {
+          await db.execute(
+            'ALTER TABLE Uma ADD COLUMN bond_half_remainder INTEGER NOT NULL DEFAULT 0 '
+            'CHECK (bond_half_remainder IN (0, 1))',
+          );
+        }
+        if (oldVersion < 15) {
+          await db.execute(
+            schema
+                .split(';')
+                .map((s) => s.trim())
+                .singleWhere((s) => s.startsWith('CREATE TABLE UmaNeedLog ')),
+          );
+        }
       },
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: (db, version) async {
@@ -295,6 +310,7 @@ class GameStore {
         'UPDATE Uma SET milestone_half_steps = milestone_half_steps + ? WHERE id = ?',
         [milestoneHalfSteps(delta, active: active), id],
       );
+      await _recordUmaNeed(tx, id, day, UmaNeed.walk, delta);
       if (eligible == 0) continue;
       final owned = (await tx.query(
         'Uma',
@@ -305,6 +321,7 @@ class GameStore {
         steps: eligible,
         active: active,
         bondSteps: owned['bond_steps'] as int,
+        bondHalfRemainder: owned['bond_half_remainder'] as int,
         carrotQuarters: owned['carrot_quarters'] as int,
         remainder: owned['bonus_remainder'] as int,
       );
@@ -314,6 +331,7 @@ class GameStore {
         {
           ...result.row,
           'bond_steps': bonus.bondSteps,
+          'bond_half_remainder': bonus.bondHalfRemainder,
           'carrot_quarters': bonus.carrotQuarters,
           'bonus_remainder': bonus.remainder,
         },
@@ -321,7 +339,9 @@ class GameStore {
         whereArgs: [id],
       );
       events.addAll(result.events);
-      levels += (result.row['level'] as int) - (owned['level'] as int);
+      final gained = (result.row['level'] as int) - (owned['level'] as int);
+      levels += gained;
+      await _recordUmaNeed(tx, id, day, UmaNeed.train, gained);
     }
 
     await tx.insert('StepLog', {
@@ -437,6 +457,7 @@ class GameStore {
     List<String> lineup, {
     RaceDistance excluded = RaceDistance.medium,
   }) => db.transaction((tx) async {
+    final today = DateTime.now();
     final equipped = equippedUmaIds(await player(tx)).toSet();
     final courses = starterCupCoursesFor(excluded);
     if (lineup.length != courses.length ||
@@ -458,6 +479,7 @@ class GameStore {
         umaById(id),
         [for (final stat in statKeys) owned[stat] as int],
         rng,
+        rivalNames: starterCupRivals,
         bond: bondLevel(owned['bond_steps'] as int),
         aptitudes: aptitudeGrades(id, owned['aptitude_grades'] as String?),
       );
@@ -482,6 +504,7 @@ class GameStore {
         previousMs: record?['last_ms'] as int?,
         bestMs: bestMs,
       ));
+      await _recordUmaNeed(tx, id, today, UmaNeed.race, 1);
     }
     final summary = scoreCup([for (final leg in legs) leg.heat]);
     final bestScore = max(summary.score, await cupBestScore(tx) ?? 0);
@@ -517,65 +540,118 @@ class GameStore {
       RaceTier.values.byName(row['tier'] as String),
   };
 
-  Future<RaceResult> enterRace(
-    RaceTier tier,
-    DateTime now, {
-    Crop? food,
-    RaceDistance? distance,
-  }) => db.transaction((tx) async {
-    final attempts = await racesOn(tx, now);
-    if (attempts.length >= dailyRaceLimit) {
-      throw StateError('All three races have been used today.');
-    }
-    final row = await player(tx);
-    final id = row['active'] as String;
-    final uma = umaById(id);
-    final owned = (await tx.query(
-      'Uma',
-      where: 'id = ?',
-      whereArgs: [id],
-    )).single;
-    if (food != null) {
-      if (food.isTrainingFood) throw ArgumentError.value(food);
-      await _spendCrop(tx, food);
-    }
-    final result = runRace(
-      tier,
-      uma,
-      [for (final stat in statKeys) owned[stat] as int],
-      rng,
-      foodPercent: food?.racePercent ?? 0,
-      bond: bondLevel(owned['bond_steps'] as int),
-      distance: distance,
-      aptitudes: aptitudeGrades(uma.id, owned['aptitude_grades'] as String?),
+  Future<RaceResult> enterRace(RaceTier tier, DateTime now, {Crop? food}) =>
+      db.transaction((tx) async {
+        final attempts = await racesOn(tx, now);
+        if (attempts.length >= dailyRaceLimit) {
+          throw StateError('All three races have been used today.');
+        }
+        final row = await player(tx);
+        final id = row['active'] as String;
+        final uma = umaById(id);
+        final owned = (await tx.query(
+          'Uma',
+          where: 'id = ?',
+          whereArgs: [id],
+        )).single;
+        if (food != null) {
+          if (food.isTrainingFood) throw ArgumentError.value(food);
+          await _spendCrop(tx, food);
+        }
+        final result = runRace(
+          tier,
+          uma,
+          [for (final stat in statKeys) owned[stat] as int],
+          rng,
+          foodPercent: food?.racePercent ?? 0,
+          bond: bondLevel(owned['bond_steps'] as int),
+          day: now,
+          aptitudes: aptitudeGrades(
+            uma.id,
+            owned['aptitude_grades'] as String?,
+          ),
+        );
+        if (result.rewards.isNotEmpty) {
+          await tx.update(
+            'Uma',
+            {
+              for (final reward in result.rewards.entries)
+                reward.key: (owned[reward.key] as int) + reward.value,
+            },
+            where: 'id = ?',
+            whereArgs: [id],
+          );
+        }
+        await tx.insert('RaceLog', {
+          'day': dayKey(now),
+          'slot': attempts.length + 1,
+          'tier': tier.name,
+          'uma_id': id,
+          'places': result.heats.map((heat) => heat.place).join(','),
+          'distance': result.heats
+              .map((heat) => RaceDistance.forMeters(heat.course.meters).name)
+              .join(','),
+        });
+        await _recordUmaNeed(tx, id, now, UmaNeed.race, 1);
+        if (earnsCareerTrophy(tier, result.heats.map((heat) => heat.place))) {
+          await tx.insert('UmaTrophy', {
+            'uma_id': id,
+            'tier': tier.name,
+            'won_day': dayKey(now),
+          }, conflictAlgorithm: ConflictAlgorithm.ignore);
+        }
+        return result;
+      });
+
+  Future<Map<String, UmaNeedProgress>> umaNeedsOn(DateTime date) async => {
+    for (final row in await db.query(
+      'UmaNeedLog',
+      where: 'day = ?',
+      whereArgs: [dayKey(date)],
+    ))
+      row['uma_id'] as String: (
+        progress: row['progress'] as int,
+        claimed: row['claimed'] == 1,
+      ),
+  };
+
+  static Future<void> _recordUmaNeed(
+    DatabaseExecutor tx,
+    String id,
+    DateTime date,
+    UmaNeed activity,
+    int amount,
+  ) async {
+    if (amount <= 0 || dailyUmaNeed(id, date) != activity) return;
+    final day = dayKey(date);
+    await tx.rawInsert(
+      'INSERT OR IGNORE INTO UmaNeedLog (day, uma_id) VALUES (?, ?)',
+      [day, id],
     );
-    if (result.rewards.isNotEmpty) {
-      await tx.update(
-        'Uma',
-        {
-          for (final reward in result.rewards.entries)
-            reward.key: (owned[reward.key] as int) + reward.value,
-        },
-        where: 'id = ?',
-        whereArgs: [id],
+    await tx.rawUpdate(
+      'UPDATE UmaNeedLog SET progress = MIN(?, progress + ?) WHERE day = ? AND uma_id = ? AND claimed = 0',
+      [activity.goal, amount, day, id],
+    );
+  }
+
+  Future<void> claimUmaNeed(String id, DateTime date) => db.transaction((
+    tx,
+  ) async {
+    final need = dailyUmaNeed(id, date);
+    final changed = await tx.rawUpdate(
+      'UPDATE UmaNeedLog SET claimed = 1 WHERE day = ? AND uma_id = ? AND progress >= ? AND claimed = 0',
+      [dayKey(date), id, need.goal],
+    );
+    if (changed == 1) {
+      final cap = bondTargets.last;
+      await tx.rawUpdate(
+        '''UPDATE Uma SET
+          bond_half_remainder = CASE WHEN bond_steps + ? >= ? THEN 0 ELSE bond_half_remainder END,
+          bond_steps = MIN(?, bond_steps + ?)
+          WHERE id = ?''',
+        [umaNeedBondReward, cap, cap, umaNeedBondReward, id],
       );
     }
-    await tx.insert('RaceLog', {
-      'day': dayKey(now),
-      'slot': attempts.length + 1,
-      'tier': tier.name,
-      'uma_id': id,
-      'places': result.heats.map((heat) => heat.place).join(','),
-      'distance': distance?.name,
-    });
-    if (earnsCareerTrophy(tier, result.heats.map((heat) => heat.place))) {
-      await tx.insert('UmaTrophy', {
-        'uma_id': id,
-        'tier': tier.name,
-        'won_day': dayKey(now),
-      }, conflictAlgorithm: ConflictAlgorithm.ignore);
-    }
-    return result;
   });
 
   Future<Set<String>> claimedMissions(DatabaseExecutor sql, String day) async =>
@@ -706,6 +782,7 @@ class GameStore {
 
   Future<void> feedTrainingFood(Crop crop) => db.transaction((tx) async {
     if (!crop.isTrainingFood) throw ArgumentError.value(crop);
+    final today = DateTime.now();
     final ids = equippedUmaIds(await player(tx));
     var improved = false;
     for (final id in ids) {
@@ -725,7 +802,12 @@ class GameStore {
         whereArgs: [id],
       );
     }
-    if (improved) await _spendCrop(tx, crop);
+    if (improved) {
+      await _spendCrop(tx, crop);
+      for (final id in ids) {
+        await _recordUmaNeed(tx, id, today, UmaNeed.meal, 1);
+      }
+    }
   });
 
   Future<void> reserveOnlineApple(String reservation) =>

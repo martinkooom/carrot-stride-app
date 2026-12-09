@@ -9,8 +9,8 @@ import 'rules.dart';
 import 'stride_ui.dart';
 
 class BondGauge extends StatelessWidget {
-  const BondGauge({super.key, required this.steps});
-  final int steps;
+  const BondGauge({super.key, required this.steps, this.halfRemainder = 0});
+  final int steps, halfRemainder;
 
   @override
   Widget build(BuildContext context) {
@@ -18,18 +18,23 @@ class BondGauge extends StatelessWidget {
     final atMax = level == bondTargets.length;
     final start = level == 0 ? 0 : bondTargets[level - 1];
     final end = atMax ? bondTargets.last : bondTargets[level];
+    final remaining = halfRemainder == 0
+        ? strideNumber(end - steps)
+        : '${strideNumber(end - steps - 1)}.5';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text('Bond $level / 5 · +${bondXpPercent[level]}% permanent XP'),
         const SizedBox(height: 4),
         LinearProgressIndicator(
-          value: atMax ? 1 : (steps - start) / (end - start),
+          value: atMax
+              ? 1
+              : (steps + halfRemainder / 2 - start) / (end - start),
           semanticsLabel: 'Bond progress',
         ),
         if (!atMax)
           Text(
-            '${strideNumber(end - steps)} active training steps to Bond ${level + 1}',
+            '$remaining bond steps to Bond ${level + 1}. Active Umas earn 1 per step and benched Umas earn ½.',
             style: const TextStyle(color: strideMuted),
           ),
       ],

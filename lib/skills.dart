@@ -1,15 +1,15 @@
 import 'rules.dart';
 
 enum RaceDistance {
-  sprint('Sprint', 'Sprints', [1000, 1200, 1400], [5, 1, 2, 1, 1]),
-  mile('Mile', 'Mile races', [1500, 1600, 1800], [3, 2, 3, 1, 1]),
-  medium('Medium', 'Medium races', [2000, 2200, 2400], [2, 3, 2, 2, 1]),
-  long('Long', 'Long races', [2600, 2800, 3000], [1, 4, 1, 2, 2]);
+  sprint('Sprint', 'Sprints', 1200, [5, 1, 2, 1, 1]),
+  mile('Mile', 'Mile races', 1600, [3, 2, 3, 1, 1]),
+  medium('Medium', 'Medium races', 2200, [2, 3, 2, 2, 1]),
+  long('Long', 'Long races', 2800, [1, 4, 1, 2, 2]);
 
-  const RaceDistance(this.title, this.label, this.heatMeters, this.weights);
+  const RaceDistance(this.title, this.label, this.standardMeters, this.weights);
   final String title, label;
-  final List<int> heatMeters, weights;
-  int get standardMeters => heatMeters[1];
+  final int standardMeters;
+  final List<int> weights;
 
   static RaceDistance forMeters(int meters) => switch (meters) {
     <= 1400 => sprint,

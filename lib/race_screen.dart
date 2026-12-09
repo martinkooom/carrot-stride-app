@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'aptitudes.dart';
 import 'garden.dart';
 import 'races.dart';
+import 'race_track.dart';
 import 'skills.dart';
 import 'stride_ui.dart';
 
@@ -20,24 +21,20 @@ class RaceMenu extends StatelessWidget {
     required this.foodStock,
     required this.onFood,
     required this.onEnter,
-    required this.onDistance,
-    this.distance,
+    required this.day,
   });
 
   final String umaName;
   final int power;
   final List<AptitudeGrade> aptitudes;
-  final List<
-    ({RaceTier tier, String umaName, String places, RaceDistance? distance})
-  >
+  final List<({RaceTier tier, String umaName, String places, String distance})>
   attempts;
   final bool busy;
   final Crop? food;
   final Map<Crop, int> foodStock;
   final ValueChanged<Crop?> onFood;
   final ValueChanged<RaceTier> onEnter;
-  final RaceDistance? distance;
-  final ValueChanged<RaceDistance?> onDistance;
+  final DateTime day;
 
   @override
   Widget build(BuildContext context) {
@@ -64,7 +61,7 @@ class RaceMenu extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               const Text(
-                'Entries reset at local midnight.',
+                'Entries and courses reset at local midnight.',
                 style: TextStyle(color: strideMuted),
               ),
             ],
@@ -89,33 +86,11 @@ class RaceMenu extends StatelessWidget {
           ],
           onChanged: busy || remaining <= 0 ? null : onFood,
         ),
-        const SizedBox(height: 14),
-        DropdownButtonFormField<String>(
-          key: ValueKey(distance),
-          initialValue: distance?.name ?? 'original',
-          isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Race distance'),
-          items: [
-            const DropdownMenuItem(
-              value: 'original',
-              child: Text('Original courses'),
-            ),
-            for (final option in RaceDistance.values)
-              DropdownMenuItem(value: option.name, child: Text(option.title)),
-          ],
-          onChanged: busy
-              ? null
-              : (value) => onDistance(
-                  value == null || value == 'original'
-                      ? null
-                      : RaceDistance.values.byName(value),
-                ),
-        ),
         const SizedBox(height: 12),
         Text('Choose an event', style: theme.textTheme.titleMedium),
         const SizedBox(height: 8),
         for (final (tier, courses) in RaceTier.values.map(
-          (tier) => (tier, tier.coursesFor(distance)),
+          (tier) => (tier, tier.coursesOn(day)),
         ))
           Card(
             child: Padding(
@@ -148,7 +123,7 @@ class RaceMenu extends StatelessWidget {
                   Text(
                     courses.length == 1
                         ? '${courses.single.meters} m · ${tier.recommendedPower} suggested power'
-                        : '3 heats · Win all 3 · ${tier.recommendedPower} suggested power',
+                        : '${courses.map((course) => RaceDistance.forMeters(course.meters).title).join(' / ')} · Win all 3',
                   ),
                   const SizedBox(height: 8),
                   if (courses.length == 1)
@@ -213,8 +188,7 @@ class RaceMenu extends StatelessWidget {
                     title: Text(
                       [
                         attempt.tier.label,
-                        if (attempt.distance case final RaceDistance variant)
-                          variant.title,
+                        if (attempt.distance.isNotEmpty) attempt.distance,
                       ].join(' · '),
                     ),
                     subtitle: Text(
@@ -305,7 +279,7 @@ class _RaceReplayState extends State<RaceReplay> {
         tween: Tween(begin: 0, end: 1),
         duration: MediaQuery.disableAnimationsOf(context)
             ? Duration.zero
-            : const Duration(milliseconds: 2200),
+            : const Duration(milliseconds: 5100),
         builder: (context, progress, _) {
           final finished = progress >= 1;
           return ListView(
@@ -314,17 +288,33 @@ class _RaceReplayState extends State<RaceReplay> {
               if (result.heats.length > 1)
                 Text('Heat ${_heat + 1} of ${result.heats.length}'),
               Text(heat.course.name, style: theme.textTheme.headlineMedium),
-              Text('${heat.course.meters} m'),
+              Text(
+                '${RaceDistance.forMeters(heat.course.meters).title} · ${strideNumber(heat.course.meters)} m',
+              ),
               if (heat.aptitude case final RaceAptitude fit)
                 _AptitudeSummary(fit: fit),
-              const SizedBox(height: 20),
-              for (final lane in lanes)
+              const SizedBox(height: 12),
+              RaceTrack(
+                course: heat.course,
+                lanes: lanes,
+                elapsed: progress * slowest,
+              ),
+              const SizedBox(height: 12),
+              for (final (index, lane) in lanes.indexed)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 12),
                   child: Column(
                     children: [
                       Row(
                         children: [
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: Icon(
+                              Icons.circle,
+                              size: 12,
+                              color: raceLaneColor(index),
+                            ),
+                          ),
                           Expanded(
                             child: Text(
                               lane.name,
@@ -338,18 +328,6 @@ class _RaceReplayState extends State<RaceReplay> {
                           if (finished)
                             Text('${lane.time.toStringAsFixed(2)} s'),
                         ],
-                      ),
-                      const SizedBox(height: 4),
-                      LinearProgressIndicator(
-                        minHeight: 8,
-                        borderRadius: BorderRadius.circular(5),
-                        value: (progress * slowest / lane.time)
-                            .clamp(0, 1)
-                            .toDouble(),
-                        color: lane.player
-                            ? theme.colorScheme.primary
-                            : theme.colorScheme.outline,
-                        semanticsLabel: '${lane.name} race progress',
                       ),
                     ],
                   ),
