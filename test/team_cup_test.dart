@@ -7,6 +7,27 @@ import 'package:carrot_stride/team_cup.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('Grand Circuit uses four distances and requires all three Umas', () {
+    final division = CupDivision.grand;
+    final courses = division.courses(RaceDistance.sprint);
+    expect(courses.map(cupDistanceLabel), ['Sprint', 'Mile', 'Medium', 'Long']);
+    expect(division.maximumScore, 16);
+    expect(
+      division.accepts([
+        ...starterTeam,
+        starterTeam.first,
+      ], starterTeam.toSet()),
+      isTrue,
+    );
+    expect(
+      division.accepts([
+        starterTeam.first,
+        starterTeam.first,
+        ...starterTeam.take(2),
+      ], starterTeam.toSet()),
+      isFalse,
+    );
+  });
   test('Cup can include Medium without reusing the existing records', () {
     final distances = starterCupCoursesFor(RaceDistance.sprint);
     expect(distances.map(cupDistanceLabel), ['Mile', 'Medium', 'Long']);

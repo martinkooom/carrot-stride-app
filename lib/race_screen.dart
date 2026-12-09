@@ -98,28 +98,16 @@ class RaceMenu extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Expanded(
-                        child: Text(
-                          tier.label,
-                          style: theme.textTheme.titleMedium,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          tier.difficulty,
-                          textAlign: TextAlign.end,
-                          style: TextStyle(
-                            color: _tierColor(tier),
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
+                      Text(tier.label, style: theme.textTheme.titleMedium),
+                      StridePill(tier.difficulty, color: _tierColor(tier)),
                     ],
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 8),
                   Text(
                     courses.length == 1
                         ? '${courses.single.meters} m · ${tier.recommendedPower} suggested power'
@@ -134,24 +122,22 @@ class RaceMenu extends StatelessWidget {
                       ),
                     )
                   else
-                    ExpansionTile(
-                      tilePadding: EdgeInsets.zero,
-                      expandedCrossAxisAlignment: CrossAxisAlignment.start,
-                      title: const Text('Aptitudes by heat'),
-                      children: [
-                        for (final course in courses)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 8),
-                            child: _AptitudeSummary(
-                              fit: RaceAptitude.forCourse(
-                                aptitudes,
-                                course.meters,
-                              ),
-                              course: course,
+                    for (final course in courses)
+                      DecoratedBox(
+                        decoration: const BoxDecoration(
+                          border: Border(top: BorderSide(color: strideLine)),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 7),
+                          child: _AptitudeSummary(
+                            fit: RaceAptitude.forCourse(
+                              aptitudes,
+                              course.meters,
                             ),
+                            course: course,
                           ),
-                      ],
-                    ),
+                        ),
+                      ),
                   const SizedBox(height: 8),
                   Text(
                     'Win reward · ${raceRewardLabel(advertisedReward(tier))}',
@@ -247,8 +233,17 @@ Color _tierColor(RaceTier tier) => switch (tier) {
 };
 
 class RaceReplay extends StatefulWidget {
-  const RaceReplay({super.key, required this.result});
-  final RaceResult result;
+  RaceReplay({super.key, required RaceResult result})
+    : title = result.tier.label,
+      heats = result.heats,
+      rewards = result.rewards;
+
+  const RaceReplay.cup({super.key, required this.title, required this.heats})
+    : rewards = null;
+
+  final String title;
+  final List<RaceHeat> heats;
+  final Map<String, int>? rewards;
 
   @override
   State<RaceReplay> createState() => _RaceReplayState();
@@ -260,9 +255,8 @@ class _RaceReplayState extends State<RaceReplay> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final result = widget.result;
-    final heat = result.heats[_heat];
-    final last = _heat == result.heats.length - 1;
+    final heat = widget.heats[_heat];
+    final last = _heat == widget.heats.length - 1;
     final slowest = heat.finish.last.time;
     final lanes = [...heat.finish]
       ..sort(
@@ -270,10 +264,10 @@ class _RaceReplayState extends State<RaceReplay> {
             ? (b.player ? 0 : -1)
             : (b.player ? 1 : a.name.compareTo(b.name)),
       );
-    final won = result.heats.every((heat) => heat.place == 1);
+    final won = widget.heats.every((heat) => heat.place == 1);
 
     return Scaffold(
-      appBar: AppBar(title: Text(result.tier.label)),
+      appBar: AppBar(title: Text(widget.title)),
       body: TweenAnimationBuilder<double>(
         key: ValueKey(_heat),
         tween: Tween(begin: 0, end: 1),
@@ -285,8 +279,8 @@ class _RaceReplayState extends State<RaceReplay> {
           return ListView(
             padding: const EdgeInsets.all(20),
             children: [
-              if (result.heats.length > 1)
-                Text('Heat ${_heat + 1} of ${result.heats.length}'),
+              if (widget.heats.length > 1)
+                Text('Heat ${_heat + 1} of ${widget.heats.length}'),
               Text(heat.course.name, style: theme.textTheme.headlineMedium),
               Text(
                 '${RaceDistance.forMeters(heat.course.meters).title} · ${strideNumber(heat.course.meters)} m',
@@ -348,10 +342,10 @@ class _RaceReplayState extends State<RaceReplay> {
                       subtitle: Text(tip),
                     ),
                   ),
-                if (last)
+                if (last && widget.rewards != null)
                   Text(
-                    result.rewards.isNotEmpty
-                        ? 'Earned ${raceRewardLabel(result.rewards)}'
+                    widget.rewards!.isNotEmpty
+                        ? 'Earned ${raceRewardLabel(widget.rewards!)}'
                         : won
                         ? 'Winning stats are already at their caps.'
                         : 'Win the event to earn its stat reward.',

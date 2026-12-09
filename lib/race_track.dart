@@ -12,6 +12,8 @@ const _laneColors = [
   Color(0xff9ed5ff),
   Color(0xffe6aef4),
   Color(0xffa4efbd),
+  Color(0xffff9a92),
+  Color(0xfff0eee3),
 ];
 
 Color raceLaneColor(int index) => _laneColors[index % _laneColors.length];
@@ -223,7 +225,10 @@ class _CoursePainter extends CustomPainter {
             math.cos(angle) * (_outerX - offset),
             math.sin(angle) * (_outerY - offset),
           );
-      final radius = lane.player ? 6.7 : 5.7;
+      final radius = math.min(
+        lane.player ? 6.7 : 5.7,
+        42 / lanes.length * (lane.player ? .62 : .48),
+      );
       final color = raceLaneColor(index);
       canvas.drawCircle(
         position.translate(1, 2),

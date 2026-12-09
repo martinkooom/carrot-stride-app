@@ -89,7 +89,8 @@ CREATE TABLE LeaderboardProfile (
 
 CREATE TABLE CupBest (
   id INTEGER PRIMARY KEY CHECK (id = 1),
-  score INTEGER NOT NULL
+  score INTEGER NOT NULL DEFAULT 0,
+  grand_score INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE CupLegRecord (

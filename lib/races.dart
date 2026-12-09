@@ -148,6 +148,7 @@ RaceResult runRace(
         foodPercent: foodPercent,
         bond: bond,
         aptitudes: aptitudes,
+        rivalNames: dailyRivals(course.meters, uma, random),
       ),
   ];
 
@@ -200,11 +201,13 @@ RaceHeat runRaceHeat(
       time: time(ability * (0.90 + random.nextDouble() * 0.20)),
       player: true,
     ),
-    for (final (index, factor) in const [0.93, 1.0, 1.05].indexed)
+    for (final (index, name) in names.indexed)
       (
-        name: names[index],
+        name: name,
         time: time(
-          course.rivalRating * factor * (0.92 + random.nextDouble() * 0.16),
+          course.rivalRating *
+              _rivalFactors[index % _rivalFactors.length] *
+              (0.92 + random.nextDouble() * 0.16),
         ),
         player: false,
       ),
@@ -219,6 +222,17 @@ RaceHeat runRaceHeat(
     aptitude: aptitude,
     coachingTip: place == 1 ? null : raceCoachingTip(course, uma, stats),
   );
+}
+
+const _rivalFactors = [0.93, 1.0, 1.05, 0.86, 0.9];
+
+List<String> dailyRivals(int meters, Uma runner, Random random) {
+  final roster = [
+    for (final uma in catalog)
+      if (!uma.retired && uma.id != runner.id) uma.name,
+  ]..shuffle(random);
+  final locals = [...raceRivalNames(meters)]..shuffle(random);
+  return [...roster.take(3), ...locals.take(2)];
 }
 
 List<String> raceRivalNames(int meters) =>

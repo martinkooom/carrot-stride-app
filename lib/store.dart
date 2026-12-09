@@ -27,7 +27,7 @@ class GameStore {
         await getDatabasesPath(),
         debug ? 'stride-debug.db' : 'stride.db',
       ),
-      version: 15,
+      version: 16,
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) await _migrateGateSave(db);
         if (oldVersion < 3) {
@@ -194,6 +194,14 @@ class GameStore {
                 .map((s) => s.trim())
                 .singleWhere((s) => s.startsWith('CREATE TABLE UmaNeedLog ')),
           );
+        }
+        if (oldVersion < 16) {
+          final columns = await db.rawQuery('PRAGMA table_info(CupBest)');
+          if (!columns.any((column) => column['name'] == 'grand_score')) {
+            await db.execute(
+              'ALTER TABLE CupBest ADD COLUMN grand_score INTEGER NOT NULL DEFAULT 0',
+            );
+          }
         }
       },
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
@@ -442,9 +450,16 @@ class GameStore {
     return uma;
   });
 
-  Future<int?> cupBestScore([DatabaseExecutor? executor]) async {
+  Future<int?> cupBestScore({
+    CupDivision division = CupDivision.classic,
+    DatabaseExecutor? executor,
+  }) async {
     final rows = await (executor ?? db).query('CupBest');
-    return rows.isEmpty ? null : rows.single['score'] as int;
+    if (rows.isEmpty) return null;
+    final score =
+        rows.single[division == CupDivision.classic ? 'score' : 'grand_score']
+            as int;
+    return score == 0 ? null : score;
   }
 
   Future<bool> hasCupBadge(String id) async => (await db.query(
@@ -455,27 +470,34 @@ class GameStore {
 
   Future<CupResult> enterStarterCup(
     List<String> lineup, {
+    CupDivision division = CupDivision.classic,
     RaceDistance excluded = RaceDistance.medium,
   }) => db.transaction((tx) async {
     final today = DateTime.now();
     final equipped = equippedUmaIds(await player(tx)).toSet();
-    final courses = starterCupCoursesFor(excluded);
-    if (lineup.length != courses.length ||
-        lineup.toSet().length != courses.length ||
-        !equipped.containsAll(lineup)) {
-      throw StateError('Equip three Umas and assign one to each cup leg.');
+    final courses = division.courses(excluded);
+    if (!division.accepts(lineup, equipped)) {
+      throw StateError('Assign all three equipped Umas to your cup lineup.');
     }
     final legs = <CupLeg>[];
     for (final (index, id) in lineup.indexed) {
       final course = courses[index];
       final courseKey = cupCourseRecordKey(course);
+      final raceCourse = division == CupDivision.classic
+          ? course
+          : RaceCourse(
+              course.name,
+              course.meters,
+              course.rivalRating + 35,
+              course.weights,
+            );
       final owned = (await tx.query(
         'Uma',
         where: 'id = ?',
         whereArgs: [id],
       )).single;
       final heat = runRaceHeat(
-        course,
+        raceCourse,
         umaById(id),
         [for (final stat in statKeys) owned[stat] as int],
         rng,
@@ -507,13 +529,22 @@ class GameStore {
       await _recordUmaNeed(tx, id, today, UmaNeed.race, 1);
     }
     final summary = scoreCup([for (final leg in legs) leg.heat]);
-    final bestScore = max(summary.score, await cupBestScore(tx) ?? 0);
+    final bestScore = max(
+      summary.score,
+      await cupBestScore(division: division, executor: tx) ?? 0,
+    );
     await tx.insert('CupBest', {
       'id': 1,
-      'score': bestScore,
-    }, conflictAlgorithm: ConflictAlgorithm.replace);
+      'score': 0,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
+    await tx.update(
+      'CupBest',
+      {division == CupDivision.classic ? 'score' : 'grand_score': bestScore},
+      where: 'id = ?',
+      whereArgs: [1],
+    );
     if (summary.won) {
-      for (final id in lineup) {
+      for (final id in lineup.toSet()) {
         await tx.insert('CupBadge', {
           'uma_id': id,
         }, conflictAlgorithm: ConflictAlgorithm.ignore);

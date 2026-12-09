@@ -26,12 +26,18 @@ void main() {
             final distance = RaceDistance.forMeters(heat.course.meters);
             distances.add(distance);
             expect(heat.course.weights, distance.weights);
+            final rivals = heat.finish
+                .where((lane) => !lane.player)
+                .map((lane) => lane.name)
+                .toSet();
+            expect(rivals.length, 5);
             expect(
-              heat.finish
-                  .where((lane) => !lane.player)
-                  .map((lane) => lane.name),
-              unorderedEquals(raceRivalNames(heat.course.meters)),
+              rivals
+                  .intersection(raceRivalNames(heat.course.meters).toSet())
+                  .length,
+              2,
             );
+            expect(rivals.contains(uma.name), isFalse);
           }
           expect(distances.length, result.heats.length);
           leadDistances.add(
@@ -42,6 +48,12 @@ void main() {
       }
     },
   );
+  test('daily rivals change between entries and exclude retired Umas', () {
+    final first = dailyRivals(1200, catalog.first, Random(1));
+    final second = dailyRivals(1200, catalog.first, Random(2));
+    expect(first, isNot(second));
+    expect([...first, ...second], isNot(contains('Deep Impact')));
+  });
   test('race coach targets a trainable weakness weighted by the course', () {
     final uma = catalog.first;
     const sprint = RaceCourse('Sprint', 1200, 100, [5, 1, 2, 1, 1]);
@@ -94,7 +106,7 @@ void main() {
   test('the starting stats earn no reward for losing G1', () {
     final uma = catalog.first;
     final result = runRace(RaceTier.g1, uma, uma.base, Random(42));
-    expect(result.heats.single.place, 4);
+    expect(result.heats.single.place, 6);
     expect(result.rewards, isEmpty);
   });
 

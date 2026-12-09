@@ -15,6 +15,7 @@ import 'missions.dart';
 import 'recruit_reveal.dart';
 import 'career_screen.dart';
 import 'garden_screen.dart';
+import 'home_uma_card.dart';
 import 'race_screen.dart';
 import 'races.dart';
 import 'rules.dart';
@@ -42,6 +43,9 @@ class Game extends StatefulWidget {
 
 class _GameState extends State<Game> with WidgetsBindingObserver {
   final _source = StepSource();
+  StepMode get _stepMode =>
+      StepMode.values[_player['health_connected'] as int? ?? 0];
+  bool get _hasStepTracking => !_debug && _stepMode != StepMode.none;
   GameStore? _store;
   GameRow _player = {}, _day = {};
   Map<String, GameRow> _owned = {};
@@ -89,13 +93,12 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
       (_) => _run(() async {
         _store = await GameStore.open(false);
         await _refresh();
-        if (_player['health_connected'] == 1) await _sync();
+        if (_hasStepTracking) await _sync();
       }),
     );
     unawaited(_checkForUpdate());
     _timer = Timer.periodic(const Duration(minutes: 2), (_) {
-      if (_player['health_connected'] == 1 &&
-          !_debug &&
+      if (_hasStepTracking &&
           WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
         unawaited(_run(_sync));
       } else if (_store != null &&
@@ -112,7 +115,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed && _store != null) {
       unawaited(
         _run(() async {
-          if (!_debug && _player['health_connected'] == 1) await _sync();
+          if (_hasStepTracking) await _sync();
         }),
       );
     }
@@ -254,7 +257,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _sync() async {
+  Future<void> _sync({bool resumePhone = true}) async {
     final store = _store!;
     final now = DateTime.now();
     final events = <LevelEvent>[];
@@ -262,11 +265,16 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
     var rejected = false;
     Object? failure;
     try {
+      final phone = _stepMode == StepMode.phone
+          ? await _source.phoneTotals(resume: resumePhone)
+          : null;
       for (var offset = -6; offset <= 0; offset++) {
         final day = calendarDay(now, offset);
         if (dayKey(day).compareTo(_player['created_day'] as String) < 0)
           continue;
-        final total = await _source.read(day, now);
+        final total = phone == null
+            ? await _source.read(day, now)
+            : phone[dayKey(day)];
         if (total == null) continue;
         final sample = offset == 0 ? now : calendarDay(day, 1);
         final result = await store.credit(day, total, sample);
@@ -287,8 +295,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
     _showWalkingFinds(finds);
     if (failure != null) throw failure;
     if (rejected)
-      _error =
-          'Skipped an unusually large step increase. Check your health data and sync again later.';
+      _error = 'Skipped an unusually large step increase. Sync again later.';
   }
 
   void _showWalkingFinds(Map<Crop, int> finds) {
@@ -535,8 +542,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
                       onChanged: (focus) async {
                         if (focus == null) return;
                         await _run(() async {
-                          if (!_debug && _player['health_connected'] == 1)
-                            await _sync();
+                          if (_hasStepTracking) await _sync();
                           await _store!.setTrainingFocus(uma.id, focus);
                         });
                         if (context.mounted) update(() {});
@@ -700,10 +706,6 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
     final index = slots.indexOf(selected);
     final uma = umaById(_player[selected] as String);
     final owned = _owned[uma.id]!;
-    final level = owned['level'] as int;
-    final xp = (owned['xp_quarters'] as int) ~/ 4;
-    final focus = TrainingFocus.fromRow(owned);
-    final queued = owned['training_next'] as String?;
     var drag = 0.0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -739,51 +741,11 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
                   );
                   setState(() => _homeSlot = slots[next]);
                 },
-          child: StrideBanner(
-            title: uma.name,
-            caption: selected == 'active'
-                ? 'Active Uma · 100% XP'
-                : 'Benched Uma · 50% XP',
-            illustrated: uma.artAsset == null,
-            characterArt: uma.artAsset,
-            accent: strideAmber,
-            footer: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    StridePill('Level $level', color: strideAmber),
-                    StridePill(
-                      'Bond ${bondLevel(owned['bond_steps'] as int)} / 5',
-                      icon: Icons.favorite_border,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: 170,
-                  child: LinearProgressIndicator(
-                    value: (xp / focus.xp).clamp(0, 1).toDouble(),
-                    backgroundColor: Colors.black54,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  '${focus.label} · ${strideNumber(xp)} / ${strideNumber(focus.xp)} XP',
-                ),
-                if (queued != null)
-                  Text(
-                    '${TrainingFocus.values.byName(queued).label} starts after this level',
-                  ),
-                const SizedBox(height: 8),
-                FilledButton.tonal(
-                  onPressed: () => _details(uma, training: true),
-                  child: const Text('Stats & training'),
-                ),
-              ],
-            ),
+          child: HomeUmaCard(
+            uma: uma,
+            progress: owned,
+            active: selected == 'active',
+            onTraining: () => _details(uma, training: true),
           ),
         ),
         const SizedBox(height: 8),
@@ -872,12 +834,10 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
                 if (!_debug) ...[
                   const SizedBox(height: 12),
                   FilledButton.tonalIcon(
-                    onPressed: _busy ? null : () => _run(_connectOrSync),
+                    onPressed: _busy ? null : _connectOrSync,
                     icon: const Icon(Icons.sync),
                     label: Text(
-                      _player['health_connected'] == 1
-                          ? 'Sync steps'
-                          : 'Connect health data',
+                      _hasStepTracking ? 'Sync steps' : 'Set up step tracking',
                     ),
                   ),
                 ],
@@ -1010,7 +970,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
                 color: strideAmber,
               ),
               title: const Text('Starter Cup'),
-              subtitle: const Text('Three Umas · Choose three distances'),
+              subtitle: const Text('Classic and Grand Circuit · Three Umas'),
               trailing: const Icon(Icons.chevron_right),
               onTap: _busy
                   ? null
@@ -1020,6 +980,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
                           builder: (_) => TeamCupScreen(
                             store: _store!,
                             team: equippedUmaIds(_player),
+                            stats: _owned,
                           ),
                         ),
                       );
@@ -1129,12 +1090,76 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
   );
 
   Future<void> _connectOrSync() async {
-    if (_player['health_connected'] != 1) {
-      await _source.connect();
-      await _store!.db.update('Player', {'health_connected': 1});
-      await _refresh();
+    if (_hasStepTracking) {
+      await _run(_sync);
+    } else {
+      await _chooseStepSource();
     }
-    await _sync();
+  }
+
+  Future<void> _chooseStepSource() async {
+    final mode = await showModalBottomSheet<StepMode>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (defaultTargetPlatform == TargetPlatform.android)
+                ListTile(
+                  leading: const StrideIcon(Icons.directions_walk),
+                  title: const Text('Phone sensor'),
+                  subtitle: const Text('Count steps directly as you walk.'),
+                  trailing: _stepMode == StepMode.phone
+                      ? const Icon(Icons.check)
+                      : null,
+                  onTap: () => Navigator.pop(context, StepMode.phone),
+                ),
+              ListTile(
+                leading: const StrideIcon(Icons.monitor_heart_outlined),
+                title: Text(
+                  defaultTargetPlatform == TargetPlatform.android
+                      ? 'Health Connect'
+                      : 'Apple Health',
+                ),
+                subtitle: const Text(
+                  'Import steps already recorded by your health app.',
+                ),
+                trailing: _stepMode == StepMode.health
+                    ? const Icon(Icons.check)
+                    : null,
+                onTap: () => Navigator.pop(context, StepMode.health),
+              ),
+              if (_hasStepTracking)
+                ListTile(
+                  leading: const StrideIcon(Icons.pause),
+                  title: const Text('Pause tracking'),
+                  onTap: () => Navigator.pop(context, StepMode.none),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (mode == null || !mounted) return;
+    await _run(() async {
+      final store = _store!;
+      if (mode == StepMode.phone) {
+        final today = DateTime.now();
+        final log = await store.log(store.db, dayKey(today));
+        await _source.startPhone(today, log['steps'] as int);
+      } else {
+        if (mode == StepMode.health) await _source.connect();
+        if (_stepMode == StepMode.phone) {
+          await _sync(resumePhone: false);
+          await _source.stopPhone();
+        }
+      }
+      await store.db.update('Player', {'health_connected': mode.index});
+      await _refresh();
+      if (_hasStepTracking) await _sync();
+    });
   }
 
   Widget _team() => Column(
@@ -1179,8 +1204,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
                   onChanged: _busy
                       ? null
                       : (id) => _run(() async {
-                          if (!_debug && _player['health_connected'] == 1)
-                            await _sync();
+                          if (_hasStepTracking) await _sync();
                           await _store!.assign(slot, id == '' ? null : id);
                         }),
                 ),
@@ -1434,21 +1458,19 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
       if (!_debug)
         Card(
           child: ListTile(
-            leading: const StrideIcon(Icons.monitor_heart_outlined),
-            title: const Text('Health data'),
-            subtitle: const Text('Step totals stay on this device.'),
+            leading: const StrideIcon(Icons.directions_walk),
+            title: const Text('Step tracking'),
+            subtitle: Text(switch (_stepMode) {
+              StepMode.none => 'Choose a step source',
+              StepMode.phone => 'Phone sensor · Counts while the screen is off',
+              StepMode.health =>
+                defaultTargetPlatform == TargetPlatform.android
+                    ? 'Health Connect'
+                    : 'Apple Health',
+            }),
             trailing: TextButton(
-              onPressed: _busy
-                  ? null
-                  : () => _run(() async {
-                      await _source.connect();
-                      await _store!.db.update('Player', {
-                        'health_connected': 1,
-                      });
-                      await _refresh();
-                      await _sync();
-                    }),
-              child: const Text('Connect'),
+              onPressed: _busy ? null : _chooseStepSource,
+              child: const Text('Change'),
             ),
           ),
         ),

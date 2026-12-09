@@ -105,6 +105,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(button);
     expect(selected, RaceTier.preOp);
+    final series = find.text('Enter series');
+    await tester.ensureVisible(series);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Spring Crown'), findsOneWidget);
+    expect(find.textContaining('Derby Crown'), findsOneWidget);
+    expect(find.textContaining('Autumn Crown'), findsOneWidget);
+    await tester.tap(series);
+    expect(selected, RaceTier.tripleCrown);
     expect(tester.takeException(), isNull);
   });
 }

@@ -12,6 +12,31 @@ const _cupCourses = [
   RaceCourse('Paddock Circuit', 2200, 84, [2, 3, 2, 2, 1]),
 ];
 
+enum CupDivision {
+  classic('Classic', 3),
+  grand('Grand Circuit', 4);
+
+  const CupDivision(this.label, this.legs);
+  final String label;
+  final int legs;
+  int get maximumScore => legs * (1 + starterCupRivals.length);
+
+  List<RaceCourse> courses(RaceDistance excluded) {
+    if (this == classic) return starterCupCoursesFor(excluded);
+    return [
+      for (final distance in RaceDistance.values)
+        _cupCourses.singleWhere(
+          (course) => RaceDistance.forMeters(course.meters) == distance,
+        ),
+    ];
+  }
+
+  bool accepts(List<String> lineup, Set<String> equipped) =>
+      lineup.length == legs &&
+      lineup.toSet().length == 3 &&
+      equipped.containsAll(lineup);
+}
+
 List<RaceCourse> starterCupCoursesFor(RaceDistance excluded) =>
     _cupCourses
         .where((course) => RaceDistance.forMeters(course.meters) != excluded)
