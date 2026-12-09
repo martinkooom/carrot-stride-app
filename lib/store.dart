@@ -4,6 +4,7 @@ import 'package:path/path.dart' as path;
 import 'package:sqflite/sqflite.dart';
 import 'garden.dart';
 import 'aptitudes.dart';
+import 'team_cup.dart';
 import 'missions.dart';
 import 'career.dart';
 import 'races.dart';
@@ -24,7 +25,7 @@ class GameStore {
         await getDatabasesPath(),
         debug ? 'stride-debug.db' : 'stride.db',
       ),
-      version: 11,
+      version: 12,
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) await _migrateGateSave(db);
         if (oldVersion < 3) {
@@ -149,6 +150,16 @@ class GameStore {
                   (s) => s.startsWith('CREATE TABLE LeaderboardProfile '),
                 ),
           );
+        }
+        if (oldVersion < 12) {
+          for (final table in ['CupBest', 'CupLegRecord', 'CupBadge']) {
+            await db.execute(
+              schema
+                  .split(';')
+                  .map((s) => s.trim())
+                  .singleWhere((s) => s.startsWith('CREATE TABLE $table ')),
+            );
+          }
         }
       },
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
@@ -390,6 +401,79 @@ class GameStore {
       'result': 'Unlocked',
     });
     return uma;
+  });
+
+  Future<int?> cupBestScore([DatabaseExecutor? executor]) async {
+    final rows = await (executor ?? db).query('CupBest');
+    return rows.isEmpty ? null : rows.single['score'] as int;
+  }
+
+  Future<bool> hasCupBadge(String id) async => (await db.query(
+    'CupBadge',
+    where: 'uma_id = ?',
+    whereArgs: [id],
+  )).isNotEmpty;
+
+  Future<CupResult> enterStarterCup(List<String> lineup) => db.transaction((
+    tx,
+  ) async {
+    final equipped = equippedUmaIds(await player(tx)).toSet();
+    if (lineup.length != starterCupCourses.length ||
+        lineup.toSet().length != starterCupCourses.length ||
+        !equipped.containsAll(lineup)) {
+      throw StateError('Equip three Umas and assign one to each cup leg.');
+    }
+    final legs = <CupLeg>[];
+    for (final (index, id) in lineup.indexed) {
+      final owned = (await tx.query(
+        'Uma',
+        where: 'id = ?',
+        whereArgs: [id],
+      )).single;
+      final heat = runRaceHeat(
+        starterCupCourses[index],
+        umaById(id),
+        [for (final stat in statKeys) owned[stat] as int],
+        rng,
+        bond: bondLevel(owned['bond_steps'] as int),
+        aptitudes: aptitudeGrades(id, owned['aptitude_grades'] as String?),
+      );
+      final timeMs =
+          (heat.finish.singleWhere((lane) => lane.player).time * 1000).round();
+      final records = await tx.query(
+        'CupLegRecord',
+        where: 'uma_id = ? AND leg = ?',
+        whereArgs: [id, index],
+      );
+      final record = records.isEmpty ? null : records.single;
+      final bestMs = min(timeMs, record?['best_ms'] as int? ?? timeMs);
+      await tx.insert('CupLegRecord', {
+        'uma_id': id,
+        'leg': index,
+        'best_ms': bestMs,
+        'last_ms': timeMs,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+      legs.add((
+        umaId: id,
+        heat: heat,
+        previousMs: record?['last_ms'] as int?,
+        bestMs: bestMs,
+      ));
+    }
+    final summary = scoreCup([for (final leg in legs) leg.heat]);
+    final bestScore = max(summary.score, await cupBestScore(tx) ?? 0);
+    await tx.insert('CupBest', {
+      'id': 1,
+      'score': bestScore,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    if (summary.won) {
+      for (final id in lineup) {
+        await tx.insert('CupBadge', {
+          'uma_id': id,
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      }
+    }
+    return (legs: legs, summary: summary, bestScore: bestScore);
   });
 
   Future<List<GameRow>> racesOn(DatabaseExecutor sql, DateTime day) =>

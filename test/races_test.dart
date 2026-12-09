@@ -6,6 +6,24 @@ import 'package:carrot_stride/skills.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('race coach targets a trainable weakness weighted by the course', () {
+    final uma = catalog.first;
+    const sprint = RaceCourse('Sprint', 1200, 100, [5, 1, 2, 1, 1]);
+    const long = RaceCourse('Long', 3000, 100, [1, 5, 1, 2, 1]);
+    expect(
+      raceCoachingTip(sprint, uma, [40, 35, 80, 80, 80]),
+      contains('Sprint training'),
+    );
+    expect(
+      raceCoachingTip(long, uma, [40, 35, 80, 80, 80]),
+      contains('Long training'),
+    );
+    expect(
+      raceCoachingTip(long, uma, [40, uma.statCap, 80, 80, 80]),
+      isNot(contains('STA')),
+    );
+  });
+
   test(
     'every Uma has a named skill and Bond 1 unlocks matching race skills',
     () {

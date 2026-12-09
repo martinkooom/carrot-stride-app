@@ -84,3 +84,20 @@ CREATE TABLE LeaderboardProfile (
   token TEXT NOT NULL,
   nickname TEXT NOT NULL
 );
+
+CREATE TABLE CupBest (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  score INTEGER NOT NULL
+);
+
+CREATE TABLE CupLegRecord (
+  uma_id TEXT NOT NULL REFERENCES Uma(id),
+  leg INTEGER NOT NULL CHECK (leg BETWEEN 0 AND 2),
+  best_ms INTEGER NOT NULL,
+  last_ms INTEGER NOT NULL,
+  PRIMARY KEY (uma_id, leg)
+);
+
+CREATE TABLE CupBadge (
+  uma_id TEXT PRIMARY KEY REFERENCES Uma(id)
+);

@@ -82,6 +82,7 @@ typedef RaceHeat = ({
   int place,
   UmaSkill? skill,
   RaceAptitude? aptitude,
+  String? coachingTip,
 });
 typedef RaceResult = ({
   RaceTier tier,
@@ -108,57 +109,18 @@ RaceResult runRace(
   int bond = 0,
   List<AptitudeGrade>? aptitudes,
 }) {
-  final heats = <RaceHeat>[];
-  final skill = bond >= skillBondLevel ? umaSkills[uma.id] : null;
-  for (final course in tier.courses) {
-    final aptitude = aptitudes == null
-        ? null
-        : RaceAptitude.forCourse(aptitudes, course.meters);
-    final appliedSkill = skill != null && skill.appliesTo(course.meters)
-        ? skill
-        : null;
-    final weighted = [
-      for (var i = 0; i < statKeys.length; i++) stats[i] * course.weights[i],
-    ];
-    final skillBonus = appliedSkill == null
-        ? 0
-        : weighted[appliedSkill.stat] * appliedSkill.percent / 100;
-    final ability =
-        ((power(weighted) + skillBonus) / power(course.weights)) *
-        (1 + foodPercent / 100) *
-        (aptitude?.factor ?? 1);
-    double time(double rating) {
-      final pace = 10 + sqrt(max(1, rating)) * 0.62;
-      return course.meters / pace;
-    }
-
-    final lanes = <RaceLane>[
-      (
-        name: uma.name,
-        time: time(ability * (0.90 + random.nextDouble() * 0.20)),
-        player: true,
+  final heats = [
+    for (final course in tier.courses)
+      runRaceHeat(
+        course,
+        uma,
+        stats,
+        random,
+        foodPercent: foodPercent,
+        bond: bond,
+        aptitudes: aptitudes,
       ),
-      for (final (name, factor) in const [
-        ('Juniper', 0.93),
-        ('Aster', 1.0),
-        ('Bramble', 1.05),
-      ])
-        (
-          name: name,
-          time: time(
-            course.rivalRating * factor * (0.92 + random.nextDouble() * 0.16),
-          ),
-          player: false,
-        ),
-    ]..sort((a, b) => a.time.compareTo(b.time));
-    heats.add((
-      course: course,
-      finish: lanes,
-      place: lanes.indexWhere((lane) => lane.player) + 1,
-      skill: appliedSkill,
-      aptitude: aptitude,
-    ));
-  }
+  ];
 
   final rewards = <String, int>{};
   if (heats.every((heat) => heat.place == 1)) {
@@ -168,4 +130,91 @@ RaceResult runRace(
     }
   }
   return (tier: tier, uma: uma, heats: heats, rewards: rewards);
+}
+
+RaceHeat runRaceHeat(
+  RaceCourse course,
+  Uma uma,
+  List<int> stats,
+  Random random, {
+  int foodPercent = 0,
+  int bond = 0,
+  List<AptitudeGrade>? aptitudes,
+}) {
+  final skill = bond >= skillBondLevel ? umaSkills[uma.id] : null;
+  final aptitude = aptitudes == null
+      ? null
+      : RaceAptitude.forCourse(aptitudes, course.meters);
+  final appliedSkill = skill != null && skill.appliesTo(course.meters)
+      ? skill
+      : null;
+  final weighted = [
+    for (var i = 0; i < statKeys.length; i++) stats[i] * course.weights[i],
+  ];
+  final skillBonus = appliedSkill == null
+      ? 0
+      : weighted[appliedSkill.stat] * appliedSkill.percent / 100;
+  final ability =
+      ((power(weighted) + skillBonus) / power(course.weights)) *
+      (1 + foodPercent / 100) *
+      (aptitude?.factor ?? 1);
+  double time(double rating) {
+    final pace = 10 + sqrt(max(1, rating)) * 0.62;
+    return course.meters / pace;
+  }
+
+  final lanes = <RaceLane>[
+    (
+      name: uma.name,
+      time: time(ability * (0.90 + random.nextDouble() * 0.20)),
+      player: true,
+    ),
+    for (final (name, factor) in const [
+      ('Juniper', 0.93),
+      ('Aster', 1.0),
+      ('Bramble', 1.05),
+    ])
+      (
+        name: name,
+        time: time(
+          course.rivalRating * factor * (0.92 + random.nextDouble() * 0.16),
+        ),
+        player: false,
+      ),
+  ]..sort((a, b) => a.time.compareTo(b.time));
+
+  final place = lanes.indexWhere((lane) => lane.player) + 1;
+  return (
+    course: course,
+    finish: lanes,
+    place: place,
+    skill: appliedSkill,
+    aptitude: aptitude,
+    coachingTip: place == 1 ? null : raceCoachingTip(course, uma, stats),
+  );
+}
+
+String raceCoachingTip(RaceCourse course, Uma uma, List<int> stats) {
+  int? target;
+  var largestGap = -1;
+  for (var i = 0; i < statKeys.length; i++) {
+    if (stats[i] >= uma.statCap) continue;
+    final gap = max(0, course.rivalRating - stats[i]) * course.weights[i];
+    if (target == null ||
+        gap > largestGap ||
+        (gap == largestGap && course.weights[i] > course.weights[target])) {
+      target = i;
+      largestGap = gap;
+    }
+  }
+  if (target == null) {
+    return 'All training stats are capped. Try raising this distance grade or entering an Uma who suits the course.';
+  }
+  final stat = statKeys[target].toUpperCase();
+  double growth(TrainingFocus focus) =>
+      focus.weights[target!] * focus.points / focus.xp;
+  final focus = TrainingFocus.values.reduce(
+    (a, b) => growth(a) >= growth(b) ? a : b,
+  );
+  return 'Focus on $stat for the rematch. ${focus.label} training builds it fastest.';
 }

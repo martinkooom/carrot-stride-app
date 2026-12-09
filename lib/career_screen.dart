@@ -11,11 +11,13 @@ class CareerScreen extends StatelessWidget {
     required this.name,
     required this.halfSteps,
     required this.trophies,
+    this.cupBadge = false,
   });
 
   final String name;
   final int halfSteps;
   final Set<RaceTier> trophies;
+  final bool cupBadge;
 
   @override
   Widget build(BuildContext context) {
@@ -41,6 +43,17 @@ class CareerScreen extends StatelessWidget {
           const SizedBox(height: 16),
           Text('Trophies', style: theme.textTheme.titleLarge),
           const SizedBox(height: 8),
+          if (cupBadge)
+            const Card(
+              child: ListTile(
+                leading: StrideIcon(
+                  Icons.military_tech_outlined,
+                  color: strideAmber,
+                ),
+                title: Text('Starter Cup Champion'),
+                subtitle: Text('Won a team cup'),
+              ),
+            ),
           Card(
             child: Column(
               children: [

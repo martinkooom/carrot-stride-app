@@ -324,6 +324,14 @@ class _RaceReplayState extends State<RaceReplay> {
                 ),
                 if (heat.skill case final skill?)
                   Text('${skill.name} activated · ${skill.description}'),
+                if (heat.coachingTip case final String tip)
+                  Card(
+                    child: ListTile(
+                      leading: const StrideIcon(Icons.flag_outlined),
+                      title: const Text('Race coach'),
+                      subtitle: Text(tip),
+                    ),
+                  ),
                 if (last)
                   Text(
                     result.rewards.isNotEmpty

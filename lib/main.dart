@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'online_screen.dart';
 import 'app_updates.dart';
 import 'leaderboard_screen.dart';
+import 'team_cup_screen.dart';
 import 'garden.dart';
 import 'aptitudes.dart';
 import 'missions.dart';
@@ -279,7 +280,9 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
     await _showLevels(events);
     _showWalkingFinds(finds);
     if (failure != null) throw failure;
-    if (rejected) _error = 'Skipped an unusually large step increase. Check your health data and sync again later.';
+    if (rejected)
+      _error =
+          'Skipped an unusually large step increase. Check your health data and sync again later.';
   }
 
   void _showWalkingFinds(Map<Crop, int> finds) {
@@ -287,8 +290,9 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
     final items = finds.entries
         .map((entry) => '${entry.value} × ${entry.key.label}')
         .join(', ');
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('Walking finds · $items')));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('Walking finds · $items')));
   }
 
   Future<void> _showLevels(List<LevelEvent> events) async {
@@ -566,6 +570,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
                       label: const Text('Career & trophies'),
                       onPressed: () async {
                         final trophies = await _store!.careerTrophies(uma.id);
+                        final cupBadge = await _store!.hasCupBadge(uma.id);
                         if (!context.mounted) return;
                         await Navigator.of(context).push(
                           MaterialPageRoute<void>(
@@ -573,6 +578,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
                               name: uma.name,
                               halfSteps: current['milestone_half_steps'] as int,
                               trophies: trophies,
+                              cupBadge: cupBadge,
                             ),
                           ),
                         );
@@ -902,6 +908,28 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
           onChanged: (value) => setState(() => _friendTab = value),
         ),
         const SizedBox(height: 12),
+        if (!_friendTab)
+          Card(
+            child: ListTile(
+              leading: const StrideIcon(
+                Icons.emoji_events_outlined,
+                color: strideAmber,
+              ),
+              title: const Text('Starter Cup'),
+              subtitle: const Text('Three Umas · Sprint, Mile & Long'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: _busy
+                  ? null
+                  : () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => TeamCupScreen(
+                          store: _store!,
+                          team: equippedUmaIds(_player),
+                        ),
+                      ),
+                    ),
+            ),
+          ),
         if (_friendTab)
           Card(
             child: Padding(
