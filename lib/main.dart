@@ -1,8 +1,10 @@
 import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 // Keep compatibility with Flutter releases before Material moved packages.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+
 import 'online_screen.dart';
 import 'app_updates.dart';
 import 'leaderboard_screen.dart';
@@ -133,7 +135,8 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
       if (installed == null)
         throw StateError('Could not read the app version.');
       _update = await checkForApkUpdate(installed);
-      if (manual && _update == null) _updateStatus = 'You’re up to date.';
+      if (manual && _update == null)
+        _updateStatus = 'You have the latest version.';
     } catch (_) {
       if (manual) _updateStatus = 'Could not check for updates. Try again.';
     } finally {
@@ -276,9 +279,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
     await _showLevels(events);
     _showWalkingFinds(finds);
     if (failure != null) throw failure;
-    if (rejected)
-      _error =
-          'Skipped an unusually large step increase. Check your health data and sync again later.';
+    if (rejected) _error = 'Skipped an unusually large step increase. Check your health data and sync again later.';
   }
 
   void _showWalkingFinds(Map<Crop, int> finds) {
@@ -286,9 +287,8 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
     final items = finds.entries
         .map((entry) => '${entry.value} × ${entry.key.label}')
         .join(', ');
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text('Walking finds · $items')));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('Walking finds · $items')));
   }
 
   Future<void> _showLevels(List<LevelEvent> events) async {
