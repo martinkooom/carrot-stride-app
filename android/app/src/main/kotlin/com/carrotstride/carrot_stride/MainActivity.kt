@@ -17,9 +17,10 @@ class MainActivity : FlutterFragmentActivity() {
                     "open" -> {
                         val address = call.arguments as? String
                         val allowed = Regex(
-                            """https://github.com/martinkooom/carrot-stride-app/releases/download/v?d+.d+.d+/Carrot-Stride-d+.d+.d+.apk"""
+                            """https://github[.]com/martinkooom/carrot-stride-app/releases/download/v?([0-9]+[.][0-9]+[.][0-9]+)/Carrot-Stride-([0-9]+[.][0-9]+[.][0-9]+)[.]apk"""
                         )
-                        if (address == null || !allowed.matches(address)) {
+                        val matched = address?.let(allowed::matchEntire)
+                        if (address == null || matched == null || matched.groupValues[1] != matched.groupValues[2]) {
                             result.error("INVALID_LINK", "The update link is invalid.", null)
                         } else {
                             try {

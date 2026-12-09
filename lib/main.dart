@@ -56,6 +56,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
   bool _checkingUpdate = false;
   String? _updateStatus;
   String? _installedVersion;
+  String? _promptedUpdateVersion;
   DateTime _now = DateTime.now();
   Timer? _timer;
   static const _labels = [
@@ -136,8 +137,45 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
     } catch (_) {
       if (manual) _updateStatus = 'Could not check for updates. Try again.';
     } finally {
-      if (mounted) setState(() => _checkingUpdate = false);
+      if (mounted) {
+        setState(() => _checkingUpdate = false);
+        if (!manual) unawaited(_maybeShowUpdatePrompt());
+      }
     }
+  }
+
+  Future<void> _maybeShowUpdatePrompt() async {
+    final update = _update;
+    if (!mounted ||
+        update == null ||
+        _busy ||
+        _screen != 0 ||
+        _promptedUpdateVersion == update.version ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+    _promptedUpdateVersion = update.version;
+    final download = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        icon: const Icon(Icons.system_update_outlined),
+        title: Text('Update to v${update.version}'),
+        content: const Text(
+          'Download the latest Carrot Stride APK, then confirm the update in Android. Your progress stays on this device.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Later'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Download update'),
+          ),
+        ],
+      ),
+    );
+    if (mounted && download == true) await _downloadUpdate(update);
   }
 
   Future<void> _downloadUpdate(ApkUpdate update) async {
@@ -199,7 +237,10 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
       } catch (error) {
         _error ??= error.toString();
       }
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() => _busy = false);
+        unawaited(_maybeShowUpdatePrompt());
+      }
     }
   }
 
