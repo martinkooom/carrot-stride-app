@@ -265,6 +265,7 @@ class _OnlineRaceScreenState extends State<OnlineRaceScreen> {
       const SizedBox(height: 16),
       StrideTabs(
         options: const {false: 'Host a room', true: 'Join a room'},
+        icons: const {false: Icons.add_circle_outline, true: Icons.login},
         selected: _joining,
         onChanged: (value) {
           if (!_busy) setState(() => _joining = value);
@@ -278,6 +279,7 @@ class _OnlineRaceScreenState extends State<OnlineRaceScreen> {
         textCapitalization: TextCapitalization.words,
         decoration: const InputDecoration(
           labelText: 'Your player name',
+          prefixIcon: Icon(Icons.person_outline),
           counterText: '',
         ),
       ),
@@ -291,6 +293,7 @@ class _OnlineRaceScreenState extends State<OnlineRaceScreen> {
           autocorrect: false,
           decoration: const InputDecoration(
             labelText: 'Room code',
+            prefixIcon: Icon(Icons.key_outlined),
             counterText: '',
           ),
         )
@@ -298,7 +301,10 @@ class _OnlineRaceScreenState extends State<OnlineRaceScreen> {
         DropdownButtonFormField<RaceDistance>(
           initialValue: _distance,
           isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Race distance'),
+          decoration: const InputDecoration(
+            labelText: 'Race distance',
+            prefixIcon: Icon(Icons.route_outlined),
+          ),
           items: [
             for (final option in RaceDistance.values)
               DropdownMenuItem(
@@ -318,7 +324,10 @@ class _OnlineRaceScreenState extends State<OnlineRaceScreen> {
       DropdownButtonFormField<String>(
         isExpanded: true,
         initialValue: _style,
-        decoration: const InputDecoration(labelText: 'Race style'),
+        decoration: const InputDecoration(
+          labelText: 'Race style',
+          prefixIcon: Icon(Icons.speed),
+        ),
         items: [
           for (final item in onlineStyles.entries)
             DropdownMenuItem(value: item.key, child: Text(item.value)),
@@ -353,7 +362,10 @@ class _OnlineRaceScreenState extends State<OnlineRaceScreen> {
             controller: _server,
             enabled: !_busy,
             keyboardType: TextInputType.url,
-            decoration: const InputDecoration(labelText: 'Race server address'),
+            decoration: const InputDecoration(
+              labelText: 'Race server address',
+              prefixIcon: Icon(Icons.dns_outlined),
+            ),
           ),
         ],
       ),
@@ -407,13 +419,15 @@ class _OnlineRaceScreenState extends State<OnlineRaceScreen> {
             ),
           if (entry != null && result == null) ...[
             const SizedBox(height: 12),
-            FilledButton.tonal(
+            FilledButton.tonalIcon(
+              icon: const Icon(Icons.refresh, size: 18),
               onPressed: _busy ? null : () => _work(_send),
-              child: const Text('Retry connection'),
+              label: const Text('Retry connection'),
             ),
-            TextButton(
+            TextButton.icon(
+              icon: const Icon(Icons.arrow_back, size: 18),
               onPressed: _busy ? null : () => _work(_clear),
-              child: const Text('Back to friend races'),
+              label: const Text('Back to friend races'),
             ),
           ],
         ],

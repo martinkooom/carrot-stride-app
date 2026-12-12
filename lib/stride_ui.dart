@@ -10,15 +10,25 @@ const strideLine = Color(0xff30443d);
 const strideText = Color(0xfff0f7ef);
 const strideMuted = Color(0xffaebfb7);
 
+const statSymbols = [
+  (Icons.speed_rounded, Color(0xff84d7ff)),
+  (Icons.favorite_rounded, Color(0xffff9caa)),
+  (Icons.bolt_rounded, strideAmber),
+  (Icons.local_fire_department_rounded, Color(0xffff996e)),
+  (Icons.lightbulb_rounded, Color(0xffccb3ff)),
+];
+
 class StrideTabs<T> extends StatelessWidget {
   const StrideTabs({
     super.key,
     required this.options,
+    required this.icons,
     required this.selected,
     required this.onChanged,
   });
 
   final Map<T, String> options;
+  final Map<T, IconData> icons;
   final T selected;
   final ValueChanged<T> onChanged;
 
@@ -29,7 +39,19 @@ class StrideTabs<T> extends StatelessWidget {
     onSelectionChanged: (values) => onChanged(values.single),
     segments: [
       for (final option in options.entries)
-        ButtonSegment(value: option.key, label: Text(option.value)),
+        ButtonSegment(
+          value: option.key,
+          label: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(height: 6),
+              Icon(icons[option.key], size: 19),
+              const SizedBox(height: 2),
+              Text(option.value, textAlign: TextAlign.center),
+              const SizedBox(height: 6),
+            ],
+          ),
+        ),
     ],
   );
 }

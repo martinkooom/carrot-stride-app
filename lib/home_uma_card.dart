@@ -71,9 +71,10 @@ class HomeUmaCard extends StatelessWidget {
               '${TrainingFocus.values.byName(queued).label} starts after this level',
             ),
           const SizedBox(height: 8),
-          FilledButton.tonal(
+          FilledButton.tonalIcon(
+            icon: const Icon(Icons.fitness_center, size: 18),
             onPressed: onTraining,
-            child: const Text('Stats & training'),
+            label: const Text('Stats & training'),
           ),
         ],
       ),

@@ -164,9 +164,10 @@ class _GardenPanelState extends State<GardenPanel> {
                   : (ready ? 'Ready to harvest' : _remaining(left)),
             ),
             if (ready)
-              TextButton(
+              TextButton.icon(
+                icon: const Icon(Icons.shopping_basket_outlined, size: 18),
                 onPressed: widget.busy ? null : () => widget.onHarvest(plant),
-                child: Text(isSnack ? 'Collect' : 'Harvest'),
+                label: Text(isSnack ? 'Collect' : 'Harvest'),
               ),
           ],
         ),
@@ -190,6 +191,7 @@ class _GardenPanelState extends State<GardenPanel> {
       children: [
         StrideTabs(
           options: const {false: 'Plots', true: 'Inventory'},
+          icons: const {false: Icons.grass, true: Icons.inventory_2_outlined},
           selected: _inventory,
           onChanged: (value) => setState(() => _inventory = value),
         ),
@@ -270,7 +272,8 @@ class _GardenPanelState extends State<GardenPanel> {
                     children: [
                       Text(_effect(crop)),
                       if (crop.isTrainingFood)
-                        TextButton(
+                        TextButton.icon(
+                          icon: const Icon(Icons.restaurant, size: 18),
                           onPressed:
                               widget.busy ||
                                   (widget.stock[crop] ?? 0) == 0 ||
@@ -284,7 +287,7 @@ class _GardenPanelState extends State<GardenPanel> {
                                   )
                               ? null
                               : () => widget.onFeed(crop),
-                          child: const Text('Feed team'),
+                          label: const Text('Feed team'),
                         ),
                     ],
                   ),

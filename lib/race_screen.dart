@@ -73,7 +73,10 @@ class RaceMenu extends StatelessWidget {
           initialValue: food,
           isExpanded: true,
           hint: const Text('No food'),
-          decoration: const InputDecoration(labelText: 'Food for next race'),
+          decoration: const InputDecoration(
+            labelText: 'Food for next race',
+            prefixIcon: Icon(Icons.restaurant_outlined),
+          ),
           items: [
             const DropdownMenuItem<Crop>(value: null, child: Text('No food')),
             for (final entry in foodStock.entries)
@@ -103,6 +106,17 @@ class RaceMenu extends StatelessWidget {
                     runSpacing: 4,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
+                      Icon(
+                        switch (tier) {
+                          RaceTier.preOp => Icons.flag_outlined,
+                          RaceTier.g3 => Icons.looks_3_outlined,
+                          RaceTier.g2 => Icons.looks_two_outlined,
+                          RaceTier.g1 => Icons.looks_one_outlined,
+                          RaceTier.tripleCrown => Icons.emoji_events_rounded,
+                        },
+                        color: _tierColor(tier),
+                        size: 22,
+                      ),
                       Text(tier.label, style: theme.textTheme.titleMedium),
                       StridePill(tier.difficulty, color: _tierColor(tier)),
                     ],
@@ -148,11 +162,12 @@ class RaceMenu extends StatelessWidget {
                   const SizedBox(height: 4),
                   Align(
                     alignment: Alignment.centerRight,
-                    child: FilledButton.tonal(
+                    child: FilledButton.tonalIcon(
+                      icon: const Icon(Icons.sports_score, size: 18),
                       onPressed: busy || remaining <= 0
                           ? null
                           : () => onEnter(tier),
-                      child: Text(
+                      label: Text(
                         tier == RaceTier.tripleCrown
                             ? 'Enter series'
                             : 'Enter race',
@@ -212,11 +227,19 @@ class _AptitudeSummary extends StatelessWidget {
           spacing: 6,
           runSpacing: 4,
           children: [
-            StridePill('Turf ${fit.turf.label}'),
+            StridePill('Turf ${fit.turf.label}', icon: Icons.grass),
             StridePill(
               '${Aptitude.values[fit.distance.index + 1].label} ${fit.grade.label}',
             ),
-            StridePill(effect, color: color),
+            StridePill(
+              effect,
+              color: color,
+              icon: fit.factor < 1
+                  ? Icons.trending_down
+                  : fit.factor == 1
+                  ? Icons.trending_flat
+                  : Icons.trending_up,
+            ),
           ],
         ),
       ],
@@ -351,11 +374,12 @@ class _RaceReplayState extends State<RaceReplay> {
                         : 'Win the event to earn its stat reward.',
                   ),
                 const SizedBox(height: 18),
-                FilledButton(
+                FilledButton.icon(
+                  icon: const Icon(Icons.arrow_forward, size: 18),
                   onPressed: last
                       ? () => Navigator.pop(context)
                       : () => setState(() => _heat++),
-                  child: Text(last ? 'Done' : 'Next heat'),
+                  label: Text(last ? 'Done' : 'Next heat'),
                 ),
               ],
             ],

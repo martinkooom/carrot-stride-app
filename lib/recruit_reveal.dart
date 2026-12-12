@@ -195,9 +195,10 @@ class RecruitReveal extends StatelessWidget {
         },
       ),
       actions: [
-        TextButton(
+        TextButton.icon(
+          icon: const Icon(Icons.close, size: 18),
           onPressed: () => Navigator.pop(context),
-          child: const Text('Close'),
+          label: const Text('Close'),
         ),
       ],
     );

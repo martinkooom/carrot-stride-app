@@ -282,6 +282,10 @@ class CupDivisionPicker extends StatelessWidget {
       StrideTabs(
         selected: division,
         options: {for (final item in CupDivision.values) item: item.label},
+        icons: const {
+          CupDivision.classic: Icons.military_tech_outlined,
+          CupDivision.grand: Icons.emoji_events_outlined,
+        },
         onChanged: onChanged,
       ),
       const SizedBox(height: 8),
@@ -329,7 +333,11 @@ class CupLegCard extends StatelessWidget {
               runSpacing: 4,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                StridePill('Leg $leg', color: strideAmber),
+                StridePill(
+                  'Leg $leg',
+                  color: strideAmber,
+                  icon: Icons.flag_outlined,
+                ),
                 Text(
                   course.name,
                   style: Theme.of(context).textTheme.titleMedium,

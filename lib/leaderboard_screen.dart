@@ -173,6 +173,10 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
       children: [
         StrideTabs(
           options: const {false: 'Lifetime steps', true: 'Best Uma'},
+          icons: const {
+            false: Icons.directions_walk,
+            true: Icons.emoji_events_outlined,
+          },
           selected: _power,
           onChanged: (value) => _work(() async {
             _power = value;
@@ -200,21 +204,26 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                 controller: _name,
                 enabled: !_busy,
                 maxLength: 32,
-                decoration: const InputDecoration(labelText: 'Public nickname'),
+                decoration: const InputDecoration(
+                  labelText: 'Public nickname',
+                  prefixIcon: Icon(Icons.person_outline),
+                ),
               ),
               Wrap(
                 spacing: 8,
                 children: [
-                  FilledButton(
+                  FilledButton.icon(
+                    icon: const Icon(Icons.cloud_upload_outlined, size: 18),
                     onPressed: _busy ? null : () => _work(_publish),
-                    child: Text(
+                    label: Text(
                       _token == null ? 'Publish score' : 'Update score',
                     ),
                   ),
                   if (_token != null)
-                    TextButton(
+                    TextButton.icon(
+                      icon: const Icon(Icons.delete_outline, size: 18),
                       onPressed: _busy ? null : () => _work(_remove),
-                      child: const Text('Remove score'),
+                      label: const Text('Remove score'),
                     ),
                 ],
               ),

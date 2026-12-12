@@ -173,13 +173,15 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
           'Download the latest Carrot Stride APK, then confirm the update in Android. Your progress stays on this device.',
         ),
         actions: [
-          TextButton(
+          TextButton.icon(
+            icon: const Icon(Icons.schedule, size: 18),
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Later'),
+            label: const Text('Later'),
           ),
-          FilledButton(
+          FilledButton.icon(
+            icon: const Icon(Icons.download_rounded, size: 18),
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Download update'),
+            label: const Text('Download update'),
           ),
         ],
       ),
@@ -428,6 +430,11 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
                   ),
                   const SizedBox(height: 12),
                   StrideTabs(
+                    icons: const {
+                      'overview': Icons.insights,
+                      'training': Icons.fitness_center,
+                      'aptitudes': Icons.track_changes,
+                    },
                     options: {
                       'overview': 'Overview',
                       if (current != null) 'training': 'Training',
@@ -529,6 +536,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
                       initialValue: selectedFocus,
                       decoration: const InputDecoration(
                         labelText: 'Training focus',
+                        prefixIcon: Icon(Icons.fitness_center),
                       ),
                       items: [
                         for (final focus in TrainingFocus.values)
@@ -565,6 +573,8 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
                         for (var i = 0; i < statKeys.length; i++)
                           StridePill(
                             '${statKeys[i].toUpperCase()} +${(selectedFocus.points * selectedFocus.weights[i] / 100).toStringAsFixed(1)}',
+                            icon: statSymbols[i].$1,
+                            color: statSymbols[i].$2,
                           ),
                       ],
                     ),
@@ -613,10 +623,26 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
                   if (section == 'overview')
                     for (var i = 0; i < statKeys.length; i++) ...[
                       const SizedBox(height: 18),
-                      Text(
-                        '${statKeys[i].toUpperCase()}  ${stats[i]} / ${uma.statCap}',
+                      Row(
+                        children: [
+                          Icon(
+                            statSymbols[i].$1,
+                            color: statSymbols[i].$2,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              '${statKeys[i].toUpperCase()}  ${stats[i]} / ${uma.statCap}',
+                            ),
+                          ),
+                        ],
                       ),
-                      LinearProgressIndicator(value: stats[i] / uma.statCap),
+                      const SizedBox(height: 5),
+                      LinearProgressIndicator(
+                        value: stats[i] / uma.statCap,
+                        color: statSymbols[i].$2,
+                      ),
                     ],
                 ],
               ),
@@ -651,9 +677,26 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              'Daily need · ${need.title}',
-              style: Theme.of(context).textTheme.titleMedium,
+            Row(
+              children: [
+                Icon(
+                  switch (need) {
+                    UmaNeed.walk => Icons.directions_walk,
+                    UmaNeed.train => Icons.fitness_center,
+                    UmaNeed.meal => Icons.restaurant,
+                    UmaNeed.race => Icons.flag_rounded,
+                  },
+                  color: strideMint,
+                  size: 21,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Daily need · ${need.title}',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 4),
             Text(need.instruction),
@@ -675,7 +718,8 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
             ),
             if (!claimed && complete && rewardHalfSteps > 0) ...[
               const SizedBox(height: 8),
-              FilledButton.tonal(
+              FilledButton.tonalIcon(
+                icon: const Icon(Icons.favorite_border, size: 18),
                 onPressed: _busy
                     ? null
                     : () async {
@@ -688,7 +732,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
                         });
                         onClaimed?.call();
                       },
-                child: const Text('Claim bond'),
+                label: const Text('Claim bond'),
               ),
             ],
           ],
@@ -712,6 +756,11 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
       children: [
         if (slots.length > 1) ...[
           StrideTabs(
+            icons: const {
+              'active': Icons.star_outline,
+              'bench1': Icons.looks_one_outlined,
+              'bench2': Icons.looks_two_outlined,
+            },
             selected: selected,
             onChanged: (slot) => setState(() => _homeSlot = slot),
             options: {
@@ -816,7 +865,8 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
                 ),
                 if (steps >= 10000 &&
                     !_claimedMissions.contains(DailyMission.walk10000.name))
-                  TextButton(
+                  TextButton.icon(
+                    icon: const Icon(Icons.redeem, size: 18),
                     onPressed: _busy
                         ? null
                         : () => _run(
@@ -825,7 +875,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
                               DateTime.now(),
                             ),
                           ),
-                    child: const Text('Claim 10,000-step reward'),
+                    label: const Text('Claim 10,000-step reward'),
                   ),
                 if (steps >= 30000)
                   const Text(
@@ -958,6 +1008,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
       children: [
         StrideTabs(
           options: const {false: 'Daily races', true: 'Race a friend'},
+          icons: const {false: Icons.flag_outlined, true: Icons.people_outline},
           selected: _friendTab,
           onChanged: (value) => setState(() => _friendTab = value),
         ),
@@ -1081,6 +1132,10 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
     children: [
       StrideTabs(
         options: const {false: 'Team', true: 'Collection'},
+        icons: const {
+          false: Icons.groups_outlined,
+          true: Icons.collections_bookmark_outlined,
+        },
         selected: _collectionTab,
         onChanged: (value) => setState(() => _collectionTab = value),
       ),
@@ -1211,9 +1266,10 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
                 if (_player[slot] case final String id)
                   Align(
                     alignment: Alignment.centerRight,
-                    child: TextButton(
+                    child: TextButton.icon(
+                      icon: const Icon(Icons.fitness_center, size: 18),
                       onPressed: () => _details(umaById(id), training: true),
-                      child: const Text('Stats & training'),
+                      label: const Text('Stats & training'),
                     ),
                   ),
               ],
@@ -1367,6 +1423,11 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
                     if (index > 0)
                       const Divider(height: 1, indent: 16, endIndent: 16),
                     ListTile(
+                      leading: StrideIcon(switch (row.mission.metric) {
+                        'levels' => Icons.trending_up,
+                        'races' => Icons.flag_outlined,
+                        _ => Icons.directions_walk,
+                      }, size: 34),
                       title: Text(row.mission.label),
                       subtitle: Padding(
                         padding: const EdgeInsets.only(top: 4, bottom: 4),
@@ -1388,7 +1449,8 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
                             ],
                             if (!row.claimed &&
                                 row.progress >= row.mission.goal)
-                              FilledButton.tonal(
+                              FilledButton.tonalIcon(
+                                icon: const Icon(Icons.redeem, size: 18),
                                 onPressed: _busy
                                     ? null
                                     : () => _run(
@@ -1397,7 +1459,7 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
                                           DateTime.now(),
                                         ),
                                       ),
-                                child: Text(
+                                label: Text(
                                   'Claim ${row.mission.label.toLowerCase()} reward',
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
@@ -1468,9 +1530,10 @@ class _GameState extends State<Game> with WidgetsBindingObserver {
                     ? 'Health Connect'
                     : 'Apple Health',
             }),
-            trailing: TextButton(
+            trailing: TextButton.icon(
+              icon: const Icon(Icons.tune, size: 18),
               onPressed: _busy ? null : _chooseStepSource,
-              child: const Text('Change'),
+              label: const Text('Change'),
             ),
           ),
         ),
@@ -1647,14 +1710,16 @@ class _RevealState extends State<_Reveal> {
         ),
       ),
       actions: [
-        TextButton(
+        TextButton.icon(
+          icon: const Icon(Icons.close, size: 18),
           onPressed: () => Navigator.pop(context),
-          child: const Text('Close'),
+          label: const Text('Close'),
         ),
         if (!last)
-          FilledButton(
+          FilledButton.icon(
+            icon: const Icon(Icons.arrow_forward, size: 18),
             onPressed: () => setState(() => index++),
-            child: Text('Next · ${index + 1}/${widget.pages.length}'),
+            label: Text('Next · ${index + 1}/${widget.pages.length}'),
           ),
       ],
     );

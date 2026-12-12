@@ -114,9 +114,10 @@ class FriendRaceLobby extends StatelessWidget {
           ],
         ],
         const SizedBox(height: 8),
-        TextButton(
+        TextButton.icon(
+          icon: const Icon(Icons.exit_to_app, size: 18),
           onPressed: onLeave,
-          child: Text(
+          label: Text(
             finished || closed
                 ? 'Back to friend races'
                 : !room
@@ -312,9 +313,10 @@ class _FriendRaceReplayState extends State<_FriendRaceReplay> {
             else
               Align(
                 alignment: Alignment.centerRight,
-                child: TextButton(
+                child: TextButton.icon(
+                  icon: const Icon(Icons.skip_next, size: 18),
                   onPressed: () => setState(() => _playing = false),
-                  child: const Text('Skip animation'),
+                  label: const Text('Skip animation'),
                 ),
               ),
             _RacerCard(

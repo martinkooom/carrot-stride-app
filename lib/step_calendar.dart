@@ -69,9 +69,10 @@ class _StepCalendarState extends State<StepCalendar> {
               if (snapshot.connectionState != ConnectionState.done)
                 return const LinearProgressIndicator();
               if (snapshot.hasError)
-                return FilledButton.tonal(
+                return FilledButton.tonalIcon(
+                  icon: const Icon(Icons.refresh, size: 18),
                   onPressed: () => _move(0),
-                  child: const Text('Retry calendar'),
+                  label: const Text('Retry calendar'),
                 );
               final totals = snapshot.data ?? const <int, int>{};
               final total = totals.values.fold(0, (a, b) => a + b);
